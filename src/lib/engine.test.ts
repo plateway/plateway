@@ -1,5 +1,5 @@
 import { lanePlanText } from './share';
-import { describeExpense, expenseFor, fmtAmPm, readPrice, totalOf } from './expense';
+import { chargedPrices, describeExpense, expenseFor, fmtAmPm, readPrice, ticketLabel, totalOf } from './expense';
 import { describe, expect, it } from 'vitest';
 import { busCap, estimateFare, fareText, sumFares } from './fares';
 import { navLink } from './links';
@@ -504,9 +504,9 @@ describe('expense requests', () => {
     expect(req.eta).toBe('ETA to TS5 5AA is 11:23 am');
     // Trains one after another are one ticket.
     expect(req.lines).toEqual([
-      { what: 'Metro', from: 'Stop A', to: 'Central', price: undefined },
-      { what: 'Bus 15', from: 'Central', to: 'Park Road', price: 3 },
-      { what: 'Train', from: 'Park Road', to: 'Middlesbrough', price: undefined },
+      { what: 'Metro', from: 'Stop A', to: 'Central', price: undefined, local: true },
+      { what: 'Bus 15', from: 'Central', to: 'Park Road', price: 3, local: true },
+      { what: 'Train', from: 'Park Road', to: 'Middlesbrough', price: undefined, local: false },
     ]);
   });
 
@@ -521,6 +521,23 @@ describe('expense requests', () => {
     expect(readPrice('7,5')).toBe(7.5);
     expect(readPrice('')).toBeUndefined();
     expect(readPrice('abc')).toBeUndefined();
+  });
+
+  it('puts a day ticket on the first trip that uses it, and covers the rest', () => {
+    const req = expenseFor(legs, 2, jobs)!;
+    expect(ticketLabel([undefined, req])).toBe('Bus and metro');
+    const first = { label: 'Bus and metro', claims: true, price: 7.5 };
+    expect(describeExpense(req, [undefined, 3, 53.4], first)).toBe(
+      'Transportation from TS1 1AA to TS5 5AA via metro, bus and train.\nBus and metro day ticket: £7.50\nTrain: Park Road to Middlesbrough £53.40\n\nETA to TS5 5AA is 11:23 am',
+    );
+    expect(totalOf(chargedPrices(req, [undefined, 3, 53.4], first))).toBe(60.9);
+    // No price typed for the ticket yet: no total.
+    expect(totalOf(chargedPrices(req, [undefined, 3, 53.4], { ...first, price: undefined }))).toBeUndefined();
+    const later = { label: 'Bus and metro', claims: false };
+    expect(describeExpense(req, [undefined, 3, 53.4], later)).toContain('\nBus and metro: covered by the day ticket bought earlier\nTrain:');
+    expect(totalOf(chargedPrices(req, [undefined, 3, 53.4], later))).toBe(53.4);
+    // A trip of buses only, covered by the ticket, costs nothing more.
+    expect(totalOf(chargedPrices({ ...req, lines: req.lines.slice(0, 2) }, [undefined, 3], later))).toBe(0);
   });
 
   it('uses the job number from the sheet, and the last job for the trip home', () => {

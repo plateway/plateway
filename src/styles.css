@@ -2504,3 +2504,17 @@ dialog::backdrop {
 .exp[hidden] {
   display: none;
 }
+
+.exp-covered {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--ink2);
+}
+
+.exp-covered b {
+  color: var(--ink);
+}
+
+.exp-prices .toggle {
+  font-size: 13.5px;
+}

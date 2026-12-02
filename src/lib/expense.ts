@@ -8,6 +8,8 @@ export type ExpenseLine = {
   what: string;
   from: string;
   to: string;
+  /** A bus, metro or tram ride, which a local day ticket covers. */
+  local: boolean;
   /** A capped bus fare, filled in for the driver. Trains and metros are left for the driver to type. */
   price?: number;
 };
@@ -76,7 +78,7 @@ export function expenseFor(legs: Leg[], index: number, jobs: Job[]): ExpenseRequ
     const what = part.mode === 'RAIL' ? 'Train' : part.mode === 'METRO' ? 'Metro' : part.label;
     const capIdx = part.mode === 'BUS' ? caps.findIndex((c) => c.label === part.label) : -1;
     const price = capIdx >= 0 ? caps.splice(capIdx, 1)[0].high : undefined;
-    lines.push({ what, from: part.from, to: part.to, price });
+    lines.push({ what, from: part.from, to: part.to, price, local: part.mode === 'BUS' || part.mode === 'METRO' || part.mode === 'TRAM' });
   }
 
   const to = placeName(leg.to);
@@ -89,14 +91,55 @@ export function expenseFor(legs: Leg[], index: number, jobs: Job[]): ExpenseRequ
   };
 }
 
-/** The description to paste, with each ride and the price typed for it. */
-export function describeExpense(req: ExpenseRequest, prices: (number | undefined)[]): string {
-  const rides = req.lines.map((l, i) => `${l.what}: ${l.from} to ${l.to}${prices[i] != null ? ` ${pounds2(prices[i])}` : ''}`);
+/** Identifies a ride across re-plans, so a typed price stays with it. */
+export const rideKey = (req: ExpenseRequest, l: ExpenseLine) => `${req.title}|${l.what}|${l.from}|${l.to}`;
+
+/** A local day ticket, as one trip's request sees it. */
+export type TicketUse = {
+  /** "Bus and metro". */
+  label: string;
+  /** True on the first trip that uses it, which claims its price. Later trips are covered. */
+  claims: boolean;
+  price?: number;
+};
+
+/** "Bus and metro", from the kinds of local ride a day ticket covers. */
+export function ticketLabel(reqs: (ExpenseRequest | undefined)[]): string {
+  const kinds = new Set<string>();
+  for (const r of reqs) for (const l of r?.lines ?? []) if (l.local) kinds.add(l.what.startsWith('Bus') ? 'bus' : l.what.startsWith('Tram') ? 'tram' : 'metro');
+  const words = ['bus', 'metro', 'tram'].filter((w) => kinds.has(w));
+  const text = joinWords(words) || 'bus';
+  return text[0].toUpperCase() + text.slice(1);
+}
+
+const hasLocal = (req: ExpenseRequest) => req.lines.some((l) => l.local);
+
+/** The description to paste, with each ride and the price typed for it. With a day ticket, local rides share one line. */
+export function describeExpense(req: ExpenseRequest, prices: (number | undefined)[], ticket?: TicketUse): string {
+  const rides: string[] = [];
+  let ticketDone = false;
+  req.lines.forEach((l, i) => {
+    if (ticket && l.local) {
+      if (ticketDone) return;
+      ticketDone = true;
+      rides.push(ticket.claims ? `${ticket.label} day ticket:${ticket.price != null ? ` ${pounds2(ticket.price)}` : ''}` : `${ticket.label}: covered by the day ticket bought earlier`);
+      return;
+    }
+    rides.push(`${l.what}: ${l.from} to ${l.to}${prices[i] != null ? ` ${pounds2(prices[i])}` : ''}`);
+  });
   return [req.intro, ...rides, '', req.eta].join('\n');
 }
 
-/** The amount to request: every ride added up, or undefined while any price is missing. */
+/** The prices that make up a trip's amount: each ride not on a day ticket, plus the ticket on the trip that claims it. */
+export function chargedPrices(req: ExpenseRequest, prices: (number | undefined)[], ticket?: TicketUse): (number | undefined)[] {
+  if (!ticket || !hasLocal(req)) return prices;
+  const out = prices.filter((_, i) => !req.lines[i].local);
+  if (ticket.claims) out.push(ticket.price);
+  return out;
+}
+
+/** The amount to request: every ride added up, or undefined while any price is missing. Zero when the day ticket covers it all. */
 export function totalOf(prices: (number | undefined)[]): number | undefined {
-  if (!prices.length || prices.some((p) => p == null)) return undefined;
+  if (prices.some((p) => p == null)) return undefined;
   return Math.round(prices.reduce<number>((s, p) => s + (p ?? 0), 0) * 100) / 100;
 }

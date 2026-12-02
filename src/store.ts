@@ -21,6 +21,17 @@ export type DriverDay = {
   /** Every job the driver has entered, on any day. Each carries its own `date`. */
   jobs: Job[];
   autoOrder: boolean;
+  /** What the driver typed into the expense requests for `expenses.date`. Ignored on any other day. */
+  expenses?: DayExpenses;
+};
+
+export type DayExpenses = {
+  date: string;
+  /** One day ticket covers every bus, metro and tram ride that day. */
+  dayTicket: boolean;
+  ticketPrice: string;
+  /** Typed ticket prices, by ride (see `rideKey`). */
+  prices: Record<string, string>;
 };
 
 export type LiftDay = {

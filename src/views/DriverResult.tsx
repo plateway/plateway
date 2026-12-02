@@ -1,13 +1,13 @@
 import { useState } from 'react';
-import { Icon, openNav, toast } from '../components/bits';
-import { describeExpense, expenseFor, pounds2, readPrice, totalOf, type ExpenseRequest } from '../lib/expense';
+import { Icon, openNav, toast, Toggle } from '../components/bits';
+import { chargedPrices, describeExpense, expenseFor, pounds2, readPrice, rideKey, ticketLabel, totalOf, type ExpenseRequest, type TicketUse } from '../lib/expense';
 import type { PlanState } from '../hooks';
 import { busCap, fareText, TRAIN_PER_MILE } from '../lib/fares';
 import { money, payFor, totals } from '../lib/pay';
 import { fmtDur, fmtMiles, fmtTime, MIN, todayLondon } from '../lib/time';
 import type { DriverPlan, Job, Leg, Place, TransitPart } from '../lib/types';
 import { TRANSIT_COLOUR } from '../mapData';
-import { useStore } from '../store';
+import { useStore, type DayExpenses } from '../store';
 
 type Props = {
   state: PlanState<DriverPlan> & { retry: () => void };
@@ -50,13 +50,27 @@ async function copy(text: string, what: string) {
   }
 }
 
+type TicketProps = {
+  /** "Bus and metro". */
+  label: string;
+  on: boolean;
+  setOn: (on: boolean) => void;
+  price: string;
+  setPrice: (v: string) => void;
+  /** This trip is the first to use the ticket, so it claims the price. */
+  claims: boolean;
+  /** Where the trip that claims the ticket goes, for later trips' note. */
+  claimedOn?: string;
+};
+
 /** A trip's expense request, laid out like the expenses form so each field can be copied and pasted. */
-function ExpenseBox({ req, id }: { req: ExpenseRequest; id: string }) {
+function ExpenseBox({ req, id, typed, setTyped, ticket }: { req: ExpenseRequest; id: string; typed: string[]; setTyped: (i: number, v: string) => void; ticket: TicketProps }) {
   const [open, setOpen] = useState(false);
-  const [typed, setTyped] = useState(() => req.lines.map((l) => (l.price != null ? l.price.toFixed(2) : '')));
   const prices = typed.map(readPrice);
-  const total = totalOf(prices);
-  const description = describeExpense(req, prices);
+  const local = req.lines.some((l) => l.local);
+  const use: TicketUse | undefined = ticket.on && local ? { label: ticket.label, claims: ticket.claims, price: readPrice(ticket.price) } : undefined;
+  const total = totalOf(chargedPrices(req, prices, use));
+  const description = describeExpense(req, prices, use);
   const boxId = `exp-${id}`;
   return (
     <>
@@ -66,26 +80,51 @@ function ExpenseBox({ req, id }: { req: ExpenseRequest; id: string }) {
       <div className="exp" id={boxId} hidden={!open}>
         <fieldset className="exp-prices">
           <legend>What each ticket cost</legend>
-          {req.lines.map((l, i) => (
-            <div key={i} className="exp-price">
-              <label htmlFor={`${boxId}-p${i}`}>
-                <b>{l.what}</b> {l.from} to {l.to}
-              </label>
-              <span className="exp-money">
-                £
-                <input
-                  id={`${boxId}-p${i}`}
-                  className="num"
-                  inputMode="decimal"
-                  placeholder="0.00"
-                  value={typed[i]}
-                  aria-invalid={typed[i].trim() !== '' && prices[i] == null}
-                  onChange={(e) => setTyped(typed.map((t, j) => (j === i ? e.target.value : t)))}
-                />
-              </span>
-            </div>
-          ))}
-          <small>{req.lines.some((l) => l.price != null) ? 'Bus fares are filled in at the cap. ' : ''}Plateway's rough guide for this trip is {req.guide}, not a real price.</small>
+          {local && (
+            <Toggle checked={ticket.on} onChange={ticket.setOn}>
+              One day ticket for every {ticket.label.toLowerCase()} ride today
+            </Toggle>
+          )}
+          {use &&
+            (use.claims ? (
+              <div className="exp-price">
+                <label htmlFor={`${boxId}-day`}>
+                  <b>{ticket.label} day ticket</b> bought on this trip
+                </label>
+                <span className="exp-money">
+                  £
+                  <input id={`${boxId}-day`} className="num" inputMode="decimal" placeholder="0.00" value={ticket.price} aria-invalid={ticket.price.trim() !== '' && use.price == null} onChange={(e) => ticket.setPrice(e.target.value)} />
+                </span>
+              </div>
+            ) : (
+              <p className="exp-covered">
+                <b>{ticket.label}</b> covered by the day ticket{ticket.claimedOn ? ` claimed on the trip to ${ticket.claimedOn}` : ''}.
+              </p>
+            ))}
+          {req.lines.map((l, i) =>
+            use && l.local ? null : (
+              <div key={i} className="exp-price">
+                <label htmlFor={`${boxId}-p${i}`}>
+                  <b>{l.what}</b> {l.from} to {l.to}
+                </label>
+                <span className="exp-money">
+                  £
+                  <input
+                    id={`${boxId}-p${i}`}
+                    className="num"
+                    inputMode="decimal"
+                    placeholder="0.00"
+                    value={typed[i]}
+                    aria-invalid={typed[i].trim() !== '' && prices[i] == null}
+                    onChange={(e) => setTyped(i, e.target.value)}
+                  />
+                </span>
+              </div>
+            ),
+          )}
+          <small>
+            {!use && req.lines.some((l) => l.price != null) ? 'Bus fares are filled in at the cap. ' : ''}Plateway's rough guide for this trip is {req.guide}, not a real price.
+          </small>
         </fieldset>
         <div className="exp-row">
           <span>Request title</span>
@@ -118,6 +157,11 @@ export function DriverResult({ state, jobs, start, selected, onSelect }: Props) 
   const setStatus = useStore((s) => s.setStatus);
   const dayPay = totals(jobs, rates);
   const plan = state.plan;
+  const day = useStore((s) => s.driver.date);
+  const stored = useStore((s) => s.driver.expenses);
+  const setDriver = useStore((s) => s.setDriver);
+  const exp: DayExpenses = stored?.date === day ? stored : { date: day, dayTicket: false, ticketPrice: '', prices: {} };
+  const saveExp = (patch: Partial<DayExpenses>) => setDriver({ expenses: { ...exp, ...patch } });
   if (!plan) {
     return (
       <div className="pad center">
@@ -138,6 +182,9 @@ export function DriverResult({ state, jobs, start, selected, onSelect }: Props) 
     );
   }
 
+  const reqs = plan.legs.map((_, i) => expenseFor(plan.legs, i, jobs));
+  const firstLocal = reqs.findIndex((r) => r?.lines.some((l) => l.local));
+  const label = ticketLabel(reqs);
   const last = plan.legs[plan.legs.length - 1];
   const first = plan.legs[0];
   const cap = busCap(todayLondon(plan.leave));
@@ -280,8 +327,26 @@ export function DriverResult({ state, jobs, start, selected, onSelect }: Props) 
                 )}
                 <LegActions leg={leg} selected={isSel} onSelect={onSelect} by={leg.kind === 'lift' ? 'drive' : 'transit'} />
                 {(() => {
-                  const req = expenseFor(plan.legs, legIndex, jobs);
-                  return req && <ExpenseBox key={`${req.title}|${req.intro}|${req.eta}|${req.lines.length}`} req={req} id={leg.id} />;
+                  const req = reqs[legIndex];
+                  if (!req) return null;
+                  const keys = req.lines.map((l) => rideKey(req, l));
+                  return (
+                    <ExpenseBox
+                      req={req}
+                      id={leg.id}
+                      typed={req.lines.map((l, i) => exp.prices[keys[i]] ?? (l.price != null ? l.price.toFixed(2) : ''))}
+                      setTyped={(i, v) => saveExp({ prices: { ...exp.prices, [keys[i]]: v } })}
+                      ticket={{
+                        label,
+                        on: exp.dayTicket,
+                        setOn: (on) => saveExp({ dayTicket: on }),
+                        price: exp.ticketPrice,
+                        setPrice: (v) => saveExp({ ticketPrice: v }),
+                        claims: legIndex === firstLocal,
+                        claimedOn: firstLocal >= 0 ? where(plan.legs[firstLocal].to) : undefined,
+                      }}
+                    />
+                  );
                 })()}
               </div>
             </li>

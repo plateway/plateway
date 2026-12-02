@@ -757,7 +757,7 @@ test('solo driver copies an expense request for each bus or train trip', async (
   if (phone) await page.getByRole('button', { name: 'Show the full plan' }).click();
 
   // The trip from the first delivery to the second collection is a paid one.
-  const gap = page.locator('.tl-gap').filter({ hasText: 'to TS17 0EY' });
+  const gap = page.locator('.tl-gap').filter({ hasText: ' to TS17 0EY · ' });
   await gap.getByRole('button', { name: 'Expense request' }).click();
   const box = gap.locator('.exp');
   await expect(box).toBeVisible();
@@ -802,4 +802,32 @@ test('solo driver copies an expense request for each bus or train trip', async (
   await expect(box).toBeHidden();
   await gap.getByRole('button', { name: 'Expense request' }).click();
   await expect(amount.locator('p')).toHaveText(`£${total}`);
+
+  // A day ticket covers every bus and metro ride: the first trip that uses it claims it, the rest are covered.
+  const trainPrice = Number((await train.locator('input').inputValue()) || '0');
+  await box.getByLabel(/One day ticket for every .+ ride today/).check();
+  await expect(box.locator('.exp-price').filter({ hasText: /^Bus \d/ })).toHaveCount(0);
+  const claims = (await box.getByText('bought on this trip').count()) > 0;
+  if (claims) {
+    await box.getByLabel(/day ticket bought on this trip/).fill('7.50');
+    await expect(desc).toContainText(/day ticket: £7\.50/);
+    await expect(amount.locator('p')).toHaveText(`£${(trainPrice + 7.5).toFixed(2)}`);
+  } else {
+    await expect(box.locator('.exp-covered')).toContainText('covered by the day ticket claimed on the trip to');
+    await expect(desc).toContainText('covered by the day ticket bought earlier');
+    await expect(amount.locator('p')).toHaveText(`£${trainPrice.toFixed(2)}`);
+  }
+  await fitsScreen(page, 'day ticket');
+  await box.scrollIntoViewIfNeeded();
+  await shot(page, '09-day-ticket');
+  const withTicket = await amount.locator('p').textContent();
+
+  // What was typed is kept on the phone for the day, even after a reload.
+  await page.reload();
+  await page.getByRole('button', { name: 'See route' }).click();
+  await expect(page.locator('.tl-gap .pill').first()).toBeVisible({ timeout: 60_000 });
+  if (phone) await page.getByRole('button', { name: 'Show the full plan' }).click();
+  await gap.getByRole('button', { name: 'Expense request' }).click();
+  await expect(box.getByLabel(/One day ticket for every .+ ride today/)).toBeChecked();
+  await expect(amount.locator('p')).toHaveText(withTicket!);
 });
