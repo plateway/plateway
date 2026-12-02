@@ -1,4 +1,5 @@
 import { lanePlanText } from './share';
+import { describeExpense, expenseFor, fmtAmPm, readPrice, totalOf } from './expense';
 import { describe, expect, it } from 'vitest';
 import { busCap, estimateFare, fareText, sumFares } from './fares';
 import { navLink } from './links';
@@ -460,5 +461,84 @@ describe('map links', () => {
     expect(navLink('google', to, { by: 'transit' })).toContain('travelmode=transit');
     expect(navLink('waze', to)).toBe('https://waze.com/ul?ll=54.923578,-1.514865&navigate=yes');
     expect(navLink('apple', to)).toBe('https://maps.apple.com/?daddr=NE37+3HT&dirflg=d');
+  });
+});
+
+describe('expense requests', () => {
+  const part = (mode: TransitPart['mode'], label: string, from: string, to: string): TransitPart => ({ mode, label, from, to, start: 0, end: 0, coords: [] });
+  const at = (t: string) => londonToEpoch('2026-11-18', t);
+  const fare = {
+    low: 10,
+    high: 30,
+    lines: [
+      { label: 'Metro', low: 2, high: 5, basis: 'guide' as const },
+      { label: 'Bus 15', low: 3, high: 3, basis: 'cap' as const },
+      { label: 'Train (Northern)', low: 5, high: 20, basis: 'guide' as const },
+    ],
+    missing: [],
+  };
+  const jobs: Job[] = [
+    { id: 'j1', ref: '12000001', collect: 'NE1 1AA', deliver: 'TS1 1AA', carryover: false },
+    { id: 'j2', ref: '', collect: 'TS5 5AA', deliver: 'DL1 1AA', carryover: false },
+  ];
+  const rides = [
+    part('WALK', 'Walk', 'TS1 1AA', 'Stop A'),
+    part('METRO', 'Metro', 'Stop A', 'Central'),
+    part('BUS', 'Bus 15', 'Central', 'Park Road'),
+    part('RAIL', 'Northern', 'Park Road', 'Darlington'),
+    part('RAIL', 'Northern', 'Darlington', 'Middlesbrough'),
+    part('WALK', 'Walk', 'Middlesbrough', 'TS5 5AA'),
+  ];
+  const legs: Leg[] = [
+    { id: 'g0', kind: 'transit', from: P('NE2 2AA', 0, 0), to: P('NE1 1AA', 0, 0), start: at('07:00'), end: at('07:40'), miles: 0, mins: 0, coords: [], parts: [rides[0]] },
+    { id: 'j1', kind: 'job', jobId: 'j1', jobNo: 1, from: P('NE1 1AA', 0, 0), to: P('TS1 1AA', 0, 0), start: at('07:40'), end: at('09:00'), miles: 0, mins: 0, coords: [] },
+    { id: 'g1', kind: 'transit', from: P('TS1 1AA', 0, 0), to: P('TS5 5AA', 0, 0), start: at('09:00'), end: at('11:23'), miles: 0, mins: 0, coords: [], parts: rides, fare },
+    { id: 'j2', kind: 'job', jobId: 'j2', jobNo: 2, from: P('TS5 5AA', 0, 0), to: P('DL1 1AA', 0, 0), start: at('11:23'), end: at('12:30'), miles: 0, mins: 0, coords: [] },
+    { id: 'g2', kind: 'transit', toHome: true, from: P('DL1 1AA', 0, 0), to: P('NE2 2AA', 0, 0), start: at('12:30'), end: at('14:05'), miles: 0, mins: 0, coords: [], parts: [part('RAIL', 'LNER', 'Darlington', 'Newcastle')], fare: { ...fare, lines: [fare.lines[2]] } },
+  ];
+
+  it('lists each ride on its own line, with capped bus fares filled in', () => {
+    const req = expenseFor(legs, 2, jobs)!;
+    expect(req.title).toBe('Job 2');
+    expect(req.intro).toBe('Transportation from TS1 1AA to TS5 5AA via metro, bus and train.');
+    expect(req.eta).toBe('ETA to TS5 5AA is 11:23 am');
+    // Trains one after another are one ticket.
+    expect(req.lines).toEqual([
+      { what: 'Metro', from: 'Stop A', to: 'Central', price: undefined },
+      { what: 'Bus 15', from: 'Central', to: 'Park Road', price: 3 },
+      { what: 'Train', from: 'Park Road', to: 'Middlesbrough', price: undefined },
+    ]);
+  });
+
+  it('writes the description with the prices typed, and adds them up', () => {
+    const req = expenseFor(legs, 2, jobs)!;
+    expect(describeExpense(req, [2.5, 3, undefined])).toBe(
+      'Transportation from TS1 1AA to TS5 5AA via metro, bus and train.\nMetro: Stop A to Central £2.50\nBus 15: Central to Park Road £3.00\nTrain: Park Road to Middlesbrough\n\nETA to TS5 5AA is 11:23 am',
+    );
+    expect(totalOf([2.5, 3, undefined])).toBeUndefined();
+    expect(totalOf([2.5, 3, 53.4])).toBe(58.9);
+    expect(readPrice('£53.40')).toBe(53.4);
+    expect(readPrice('7,5')).toBe(7.5);
+    expect(readPrice('')).toBeUndefined();
+    expect(readPrice('abc')).toBeUndefined();
+  });
+
+  it('uses the job number from the sheet, and the last job for the trip home', () => {
+    const named = jobs.map((j) => (j.id === 'j2' ? { ...j, ref: '12634444' } : j));
+    expect(expenseFor(legs, 2, named)?.title).toBe('12634444');
+    const home = expenseFor(legs, 4, named)!;
+    expect(home.title).toBe('12634444');
+    expect(describeExpense(home, [53.4])).toBe('Transportation from DL1 1AA to NE2 2AA via train.\nTrain: Darlington to Newcastle £53.40\n\nETA to NE2 2AA is 2:05 pm');
+  });
+
+  it('has nothing to claim for a walk or a job', () => {
+    expect(expenseFor(legs, 0, jobs)).toBeUndefined();
+    expect(expenseFor(legs, 1, jobs)).toBeUndefined();
+  });
+
+  it('writes times the way people do', () => {
+    expect(fmtAmPm(at('00:05'))).toBe('12:05 am');
+    expect(fmtAmPm(at('12:00'))).toBe('12:00 pm');
+    expect(fmtAmPm(at('09:07'))).toBe('9:07 am');
   });
 });

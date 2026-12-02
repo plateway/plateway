@@ -1,4 +1,6 @@
-import { Icon, openNav } from '../components/bits';
+import { useState } from 'react';
+import { Icon, openNav, toast } from '../components/bits';
+import { describeExpense, expenseFor, pounds2, readPrice, totalOf, type ExpenseRequest } from '../lib/expense';
 import type { PlanState } from '../hooks';
 import { busCap, fareText, TRAIN_PER_MILE } from '../lib/fares';
 import { money, payFor, totals } from '../lib/pay';
@@ -36,6 +38,78 @@ function LegActions({ leg, selected, onSelect, by }: { leg: Leg; selected: boole
         <Icon name="nav" size={14} /> Directions
       </button>
     </div>
+  );
+}
+
+async function copy(text: string, what: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(`${what} copied. Paste it into your expenses app.`);
+  } catch {
+    toast(`Could not copy the ${what.toLowerCase()} on this device. Press and hold it to copy instead.`);
+  }
+}
+
+/** A trip's expense request, laid out like the expenses form so each field can be copied and pasted. */
+function ExpenseBox({ req, id }: { req: ExpenseRequest; id: string }) {
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState(() => req.lines.map((l) => (l.price != null ? l.price.toFixed(2) : '')));
+  const prices = typed.map(readPrice);
+  const total = totalOf(prices);
+  const description = describeExpense(req, prices);
+  const boxId = `exp-${id}`;
+  return (
+    <>
+      <button type="button" className={`chip-btn exp-btn${open ? ' on' : ''}`} aria-expanded={open} aria-controls={boxId} onClick={() => setOpen(!open)}>
+        Expense request
+      </button>
+      <div className="exp" id={boxId} hidden={!open}>
+        <fieldset className="exp-prices">
+          <legend>What each ticket cost</legend>
+          {req.lines.map((l, i) => (
+            <div key={i} className="exp-price">
+              <label htmlFor={`${boxId}-p${i}`}>
+                <b>{l.what}</b> {l.from} to {l.to}
+              </label>
+              <span className="exp-money">
+                £
+                <input
+                  id={`${boxId}-p${i}`}
+                  className="num"
+                  inputMode="decimal"
+                  placeholder="0.00"
+                  value={typed[i]}
+                  aria-invalid={typed[i].trim() !== '' && prices[i] == null}
+                  onChange={(e) => setTyped(typed.map((t, j) => (j === i ? e.target.value : t)))}
+                />
+              </span>
+            </div>
+          ))}
+          <small>{req.lines.some((l) => l.price != null) ? 'Bus fares are filled in at the cap. ' : ''}Plateway's rough guide for this trip is {req.guide}, not a real price.</small>
+        </fieldset>
+        <div className="exp-row">
+          <span>Request title</span>
+          <p className="num">{req.title}</p>
+          <button type="button" className="chip-btn" onClick={() => copy(req.title, 'Title')}>
+            Copy
+          </button>
+        </div>
+        <div className="exp-row">
+          <span>Description</span>
+          <p>{description}</p>
+          <button type="button" className="chip-btn" onClick={() => copy(description, 'Description')}>
+            Copy
+          </button>
+        </div>
+        <div className="exp-row">
+          <span>Amount</span>
+          <p className="num">{total != null ? pounds2(total) : <em>Type each ticket price above</em>}</p>
+          <button type="button" className="chip-btn" disabled={total == null} onClick={() => total != null && copy(total.toFixed(2), 'Amount')}>
+            Copy
+          </button>
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -127,7 +201,7 @@ export function DriverResult({ state, jobs, start, selected, onSelect }: Props) 
             <span>{start ? where(start) : ''}</span>
           </div>
         </li>
-        {plan.legs.map((leg) => {
+        {plan.legs.map((leg, legIndex) => {
           const isSel = selected === leg.id;
           if (leg.kind === 'job') {
             const job = jobs.find((j) => j.id === leg.jobId);
@@ -205,6 +279,10 @@ export function DriverResult({ state, jobs, start, selected, onSelect }: Props) 
                   </>
                 )}
                 <LegActions leg={leg} selected={isSel} onSelect={onSelect} by={leg.kind === 'lift' ? 'drive' : 'transit'} />
+                {(() => {
+                  const req = expenseFor(plan.legs, legIndex, jobs);
+                  return req && <ExpenseBox key={`${req.title}|${req.intro}|${req.eta}|${req.lines.length}`} req={req} id={leg.id} />;
+                })()}
               </div>
             </li>
           );

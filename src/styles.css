@@ -2385,3 +2385,122 @@ dialog::backdrop {
   min-height: 32px;
   align-self: flex-start;
 }
+
+/* ---------- expense request ---------- */
+
+.exp-btn {
+  margin-top: 8px;
+}
+
+.exp {
+  margin-top: 8px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--surface);
+  display: grid;
+  gap: 10px;
+}
+
+.exp-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 10px;
+  align-items: center;
+}
+
+.exp-row > span,
+.exp-row > label {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink2);
+}
+
+.exp-row > p {
+  margin: 0;
+  font-size: 14px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.exp-row em {
+  font-style: normal;
+  color: var(--ink2);
+}
+
+.exp-prices {
+  margin: 0;
+  padding: 0 0 10px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.exp-prices legend {
+  padding: 0 0 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink2);
+}
+
+.exp-prices small {
+  font-size: 12px;
+  color: var(--ink2);
+}
+
+.exp-price {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+  align-items: center;
+}
+
+.exp-price label {
+  font-size: 13.5px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.exp-money {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+}
+
+.exp-money input {
+  width: 84px;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1.5px solid var(--line);
+  background: #fff;
+  font-size: 16px;
+  text-align: right;
+}
+
+.exp-money input:focus {
+  border-color: var(--ink);
+}
+
+.exp-money input[aria-invalid='true'] {
+  border-color: var(--red, #c62828);
+}
+
+.exp-row .chip-btn {
+  background: #fff;
+  align-self: start;
+}
+
+.exp-row .chip-btn:disabled {
+  color: var(--ink3);
+}
+
+
+.exp[hidden] {
+  display: none;
+}

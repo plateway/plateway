@@ -741,3 +741,65 @@ test('installable: manifest, icons and offline shell are served', async ({ reque
   for (const icon of manifest.icons) expect((await request.get(`/${icon.src}`)).status()).toBe(200);
   expect((await request.get('/sw.js')).status()).toBe(200);
 });
+
+test('solo driver copies an expense request for each bus or train trip', async ({ page, context }) => {
+  const phone = test.info().project.name === 'phone';
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await open(page);
+  await setDay(page);
+  await page.getByLabel('Start from').fill('ts1 1eg');
+  await expect(page.getByText('Middlesbrough', { exact: true })).toBeVisible();
+  await addJob(page, page, 'ts3 8at', 'wf6 1fl', '12000001');
+  await addJob(page, page, 'TS17 0EY', 'NE37 3HT', '12000002');
+  await page.getByRole('button', { name: /^Solo/ }).click();
+  await page.getByRole('button', { name: 'See route' }).click();
+  await expect(page.locator('.tl-gap .pill').first()).toBeVisible({ timeout: 60_000 });
+  if (phone) await page.getByRole('button', { name: 'Show the full plan' }).click();
+
+  // The trip from the first delivery to the second collection is a paid one.
+  const gap = page.locator('.tl-gap').filter({ hasText: 'to TS17 0EY' });
+  await gap.getByRole('button', { name: 'Expense request' }).click();
+  const box = gap.locator('.exp');
+  await expect(box).toBeVisible();
+  // The title is the job number of the job collected at the end of the trip.
+  await expect(box.locator('.exp-row').first().locator('p')).toHaveText('12000002');
+  const desc = box.locator('.exp-row').nth(1).locator('p');
+  await expect(desc).toContainText(/Transportation from WF6 1FL to TS17 0EY via [a-z ,]+\./);
+  await expect(desc).toContainText(/ETA to TS17 0EY is \d{1,2}:\d\d (am|pm)/);
+  // Each ride has its own price. Capped buses are filled in; a train is typed by the driver.
+  const prices = box.locator('.exp-price');
+  const n = await prices.count();
+  expect(n).toBeGreaterThan(1);
+  await expect(prices.filter({ hasText: /^Bus/ }).first().locator('input')).toHaveValue('3.00');
+  const train = prices.filter({ hasText: /^Train/ }).first();
+  await expect(train.locator('input')).toHaveValue('');
+  const amount = box.locator('.exp-row').nth(2);
+  await expect(amount).toContainText('Type each ticket price above');
+  await expect(amount.getByRole('button', { name: 'Copy' })).toBeDisabled();
+  for (let i = 0; i < n; i++) {
+    const input = prices.nth(i).locator('input');
+    if (!(await input.inputValue())) await input.fill(i === 0 ? '53.4' : '2.50');
+  }
+  await expect(desc).toContainText(/Train: .+ to .+ £\d+\.\d\d/);
+  await expect(amount.locator('p')).toHaveText(/^£\d+\.\d\d$/);
+  const total = (await amount.locator('p').textContent())!.slice(1);
+  await fitsScreen(page, 'expense request');
+  await box.scrollIntoViewIfNeeded();
+  await shot(page, '08-expense-request');
+
+  // Each field copies on its own, ready to paste into the expenses app.
+  await box.locator('.exp-row').nth(0).getByRole('button', { name: 'Copy' }).click();
+  await expect(page.locator('.toast')).toContainText('Title copied');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('12000002');
+  await box.locator('.exp-row').nth(1).getByRole('button', { name: 'Copy' }).click();
+  const pasted = await page.evaluate(() => navigator.clipboard.readText());
+  expect(pasted).toMatch(/^Transportation from WF6 1FL to TS17 0EY via .+\.\n(.+: .+ to .+ £\d+\.\d\d\n)+\nETA to TS17 0EY is \d{1,2}:\d\d (am|pm)$/);
+  await amount.getByRole('button', { name: 'Copy' }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(total);
+
+  // Closing and opening the box keeps the prices typed.
+  await gap.getByRole('button', { name: 'Expense request' }).click();
+  await expect(box).toBeHidden();
+  await gap.getByRole('button', { name: 'Expense request' }).click();
+  await expect(amount.locator('p')).toHaveText(`£${total}`);
+});
