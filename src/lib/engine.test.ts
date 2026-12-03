@@ -81,6 +81,13 @@ describe('job order', () => {
     expect(bestJobOrder(costs)).toEqual({ order: [0, 2, 1], checked: 6 });
     expect(bestJobOrder({ ...costs, last: 0 }).order).toEqual([2, 1, 0]);
   });
+
+  it("puts yesterday's carryover first, since the driver sets off in that car", () => {
+    const costs = { fromStart: [10, 50, 40], between: [[0, 60, 5], [30, 0, 30], [60, 20, 0]], toHome: [40, 10, 40], last: null };
+    expect(bestJobOrder({ ...costs, first: 1 }).order).toEqual([1, 0, 2]);
+    expect(bestJobOrder({ ...costs, first: 1, last: 0 }).order).toEqual([1, 2, 0]);
+    expect(bestJobOrder({ ...costs, first: 2, last: 1 }).order).toEqual([2, 0, 1]);
+  });
 });
 
 /* A straight-line world: places on a grid, one minute and one km per grid unit. */

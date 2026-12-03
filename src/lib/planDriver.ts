@@ -41,14 +41,21 @@ export type OrderCosts = {
   toHome: number[];
   /** Index of the job that must come last (the carryover), or null. */
   last: number | null;
+  /** Index of the job that must come first (yesterday's carryover, which starts from home in the car), or null. */
+  first?: number | null;
 };
 
 /** Finds the job order with the least travel between jobs. */
 export function bestJobOrder(c: OrderCosts): { order: number[]; checked: number } {
   const n = c.fromStart.length;
-  const free = [...Array(n).keys()].filter((i) => i !== c.last);
+  const first = c.first != null && c.first !== c.last ? c.first : null;
+  const head = first != null ? [first] : [];
+  const free = [...Array(n).keys()].filter((i) => i !== c.last && i !== first);
+  const headCost = first != null ? c.fromStart[first] : 0;
+  const stepFrom = (prev: number | undefined, j: number) => (prev == null ? c.fromStart[j] : c.between[prev][j]);
+  const done = (order: number[]) => (c.last != null ? [...head, ...order, c.last] : [...head, ...order]);
   const finish = (order: number[], cost: number) => {
-    let prev = order[order.length - 1];
+    let prev = order.length ? order[order.length - 1] : (first ?? undefined);
     let total = cost;
     if (c.last != null) {
       total += prev == null ? c.fromStart[c.last] : c.between[prev][c.last];
@@ -61,11 +68,11 @@ export function bestJobOrder(c: OrderCosts): { order: number[]; checked: number 
     const order: number[] = [];
     const left = new Set(free);
     while (left.size) {
-      const prev = order[order.length - 1];
+      const prev = order.length ? order[order.length - 1] : (first ?? undefined);
       let pick = -1;
       let best = Number.POSITIVE_INFINITY;
       for (const j of left) {
-        const step = prev == null ? c.fromStart[j] : c.between[prev][j];
+        const step = stepFrom(prev, j);
         if (step < best) {
           best = step;
           pick = j;
@@ -74,7 +81,7 @@ export function bestJobOrder(c: OrderCosts): { order: number[]; checked: number 
       order.push(pick);
       left.delete(pick);
     }
-    return { order: c.last != null ? [...order, c.last] : order, checked: 0 };
+    return { order: done(order), checked: 0 };
   }
 
   let bestOrder = free;
@@ -93,16 +100,16 @@ export function bestJobOrder(c: OrderCosts): { order: number[]; checked: number 
     }
     for (const j of free) {
       if (used[j]) continue;
-      const prev = cur[cur.length - 1];
+      const prev = cur.length ? cur[cur.length - 1] : (first ?? undefined);
       used[j] = true;
       cur.push(j);
-      walk(cost + (prev == null ? c.fromStart[j] : c.between[prev][j]));
+      walk(cost + stepFrom(prev, j));
       cur.pop();
       used[j] = false;
     }
   };
-  walk(0);
-  return { order: c.last != null ? [...bestOrder, c.last] : bestOrder, checked: factorial(free.length) };
+  walk(headCost);
+  return { order: done(bestOrder), checked: factorial(free.length) };
 }
 
 export async function planDriver(input: DriverInput, services: DriverServices = live): Promise<DriverPlan> {
@@ -121,6 +128,8 @@ export async function planDriver(input: DriverInput, services: DriverServices = 
   const carryovers = jobs.map((j, i) => (j.job.carryover ? i : -1)).filter((i) => i >= 0);
   if (carryovers.length > 1) warnings.push('Only one job can be a carryover. The last one marked is planned as the carryover.');
   const lastIdx = carryovers.length ? carryovers[carryovers.length - 1] : null;
+  // A car taken home last night is delivered first: the driver sets off in it.
+  const firstIdx = jobs.findIndex((j) => j.job.carriedFrom && !j.job.carryover);
 
   // Point 0 is the start, 1 is home, then collection and delivery for each job.
   const points: Place[] = [start, home, ...jobs.flatMap((j) => [j.c, j.d])];
@@ -136,6 +145,7 @@ export async function planDriver(input: DriverInput, services: DriverServices = 
       between: jobs.map((_, i) => jobs.map((__, j) => table.secs[dIdx(i)][cIdx(j)])),
       toHome: jobs.map((j, i) => (j.job.carryover ? 0 : table.secs[dIdx(i)][1])),
       last: lastIdx,
+      first: firstIdx >= 0 ? firstIdx : null,
     });
     order = res.order;
     ordersChecked = res.checked;
