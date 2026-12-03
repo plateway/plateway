@@ -400,8 +400,9 @@ test('with no signal, the last plan is still shown', async ({ page, context }) =
 test('the About page says what leaves the phone and credits the data', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByText('Not connected to any logistics company.')).toBeVisible();
-  await page.getByRole('button', { name: 'About Plateway' }).click();
-  const about = page.getByRole('dialog', { name: 'About Plateway' });
+  await page.getByRole('button', { name: 'Settings and about' }).click();
+  const about = page.getByRole('dialog', { name: 'Settings and about' });
+  await expect(about.getByLabel('Show moving bus, train and car icons while your route is worked out')).toBeChecked();
   await expect(about).toContainText('any vehicle logistics or auction company');
   await expect(about).toContainText('Screenshots of job sheets are read on the phone and are not uploaded.');
   await expect(about.getByRole('link', { name: 'these timetable sources' })).toHaveAttribute('href', 'https://transitous.org/sources/');
@@ -830,4 +831,47 @@ test('solo driver copies an expense request for each bus or train trip', async (
   await gap.getByRole('button', { name: 'Expense request' }).click();
   await expect(box.getByLabel(/One day ticket for every .+ ride today/)).toBeChecked();
   await expect(amount.locator('p')).toHaveText(withTicket!);
+});
+
+test('while the day is worked out, each tile shows it is searching, then the times', async ({ page }) => {
+  await open(page);
+  await setDay(page);
+  await page.getByLabel('Start from').fill('ts1 1eg');
+  await expect(page.getByText('Middlesbrough', { exact: true })).toBeVisible();
+  // Hold the timetable replies back a few seconds so the searching state can be seen. The replies themselves are real.
+  let hold = true;
+  await page.route('**/api.transitous.org/**', async (route) => {
+    if (hold) await new Promise((r) => setTimeout(r, 4000));
+    await route.continue();
+  });
+  await addJob(page, page, 'ts3 8at', 'wf6 1fl', '12000001');
+  const solo = page.getByRole('button', { name: /^Solo/ });
+  const lift = page.getByRole('button', { name: /^With a lift/ });
+  await expect(solo.locator('.seek.solo')).toBeVisible();
+  await expect(solo).toContainText('Finding your best route');
+  await expect(solo.locator('.seek .badge')).toHaveCount(3);
+  await page.waitForTimeout(1200); // part-way through the walk, bus and train
+  await fitsScreen(page, 'searching');
+  await solo.scrollIntoViewIfNeeded();
+  await shot(page, '10-searching');
+  hold = false;
+  // When the answers arrive the times come back.
+  await expect(solo).toContainText('Done by', { timeout: 60_000 });
+  await expect(lift).toContainText('Done by', { timeout: 60_000 });
+  await expect(page.locator('.seek')).toHaveCount(0);
+
+  // With the icons switched off in Settings, the search shows the words only.
+  await page.getByRole('button', { name: 'Settings and about' }).click();
+  const settings = page.getByRole('dialog', { name: 'Settings and about' });
+  await settings.getByLabel('Show moving bus, train and car icons while your route is worked out').uncheck();
+  await settings.getByRole('button', { name: 'Close' }).click();
+  hold = true;
+  await page.getByLabel('Leave at').fill('08:15');
+  await expect(solo.locator('.seek')).toBeVisible();
+  await expect(solo).toContainText('Finding your best route');
+  await expect(page.locator('.seek svg')).toHaveCount(0);
+  await solo.scrollIntoViewIfNeeded();
+  await shot(page, '11-searching-words-only');
+  hold = false;
+  await expect(solo).toContainText('Done by', { timeout: 60_000 });
 });

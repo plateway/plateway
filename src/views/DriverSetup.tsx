@@ -8,6 +8,7 @@ import { fmtDate, fmtDur, fmtMiles, fmtTime, MIN } from '../lib/time';
 import type { DriverPlan, Job } from '../lib/types';
 import { dayOf, uid, useStore } from '../store';
 import { AboutButton } from '../components/About';
+import { Seeking } from '../components/Seeking';
 
 type Props = {
   places: Places;
@@ -17,7 +18,7 @@ type Props = {
   onImport: () => void;
 };
 
-function ModeTile({ title, on, state, detail, onPick }: { title: string; on: boolean; state: Props['solo']; detail: (p: DriverPlan) => string; onPick: () => void }) {
+function ModeTile({ kind, title, on, state, detail, onPick }: { kind: 'solo' | 'lift'; title: string; on: boolean; state: Props['solo']; detail: (p: DriverPlan) => string; onPick: () => void }) {
   const p = state.plan;
   return (
     <button type="button" className={`opt${on ? ' on' : ''}`} aria-pressed={on} onClick={onPick}>
@@ -27,10 +28,12 @@ function ModeTile({ title, on, state, detail, onPick }: { title: string; on: boo
       </span>
       {state.status === 'error' ? (
         <span className="opt-msg">Couldn't work this out. {state.error}</span>
+      ) : state.status === 'loading' ? (
+        <Seeking kind={kind} />
       ) : p ? (
         <>
           <small>Done by</small>
-          <b className={`num${state.status === 'loading' ? ' stale' : ''}`}>{fmtTime(p.finish)}</b>
+          <b className="num">{fmtTime(p.finish)}</b>
           <span className="opt-d num">
             Leave {fmtTime(p.leave)} · {fmtDur((p.finish - p.leave) / MIN)}
             <br />
@@ -38,7 +41,7 @@ function ModeTile({ title, on, state, detail, onPick }: { title: string; on: boo
           </span>
         </>
       ) : (
-        <span className="opt-msg">{state.status === 'loading' ? 'Working it out…' : 'Add your start and jobs to see the day.'}</span>
+        <span className="opt-msg">Add your start and jobs to see the day.</span>
       )}
     </button>
   );
@@ -103,8 +106,8 @@ export function DriverSetup({ places, placesError, solo, lift, onImport }: Props
 
         <h2 className="sec">How are you getting between jobs?</h2>
         <div className="cmp">
-          <ModeTile title="Solo" on={day.mode === 'solo'} state={solo} onPick={() => setDriver({ mode: 'solo' })} detail={(p) => `${fmtDur(p.gapMins)} bus, train and foot${p.fare?.lines.length ? ` · fares ${fareText(p.fare)}` : ''}`} />
-          <ModeTile title="With a lift" on={day.mode === 'lift'} state={lift} onPick={() => setDriver({ mode: 'lift' })} detail={(p) => `${Math.round(p.gapMiles)} miles in the lift car`} />
+          <ModeTile kind="solo" title="Solo" on={day.mode === 'solo'} state={solo} onPick={() => setDriver({ mode: 'solo' })} detail={(p) => `${fmtDur(p.gapMins)} bus, train and foot${p.fare?.lines.length ? ` · fares ${fareText(p.fare)}` : ''}`} />
+          <ModeTile kind="lift" title="With a lift" on={day.mode === 'lift'} state={lift} onPick={() => setDriver({ mode: 'lift' })} detail={(p) => `${Math.round(p.gapMiles)} miles in the lift car`} />
         </div>
 
         <div className="sec-row">

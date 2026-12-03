@@ -56,6 +56,9 @@ type State = {
   handoverMin: number;
   navApp: NavApp | null;
   rates: Rates;
+  /** Moving bus, train and car icons while a day is worked out. Off shows the words only. */
+  searchIcons: boolean;
+  setSearchIcons: (on: boolean) => void;
   chooseRole: (role: Role) => void;
   switchRole: () => void;
   setView: (view: View) => void;
@@ -130,6 +133,8 @@ export const useStore = create<State>()(
       chooseRole: (role) => set({ role, chosen: true, view: 'setup' }),
       switchRole: () => set({ chosen: false, view: 'setup' }),
       setView: (view) => set({ view }),
+      searchIcons: true,
+      setSearchIcons: (on) => set({ searchIcons: on }),
       setDriver: (patch) => set((s) => ({ driver: { ...s.driver, ...patch } })),
       setLift: (patch) => set((s) => ({ lift: { ...s.lift, ...patch } })),
       setNavApp: (navApp) => set({ navApp }),
@@ -197,7 +202,7 @@ export const useStore = create<State>()(
         if (version < 2 && s.rates && s.rates.perMileAfter === 0.1) s.rates = { ...s.rates, perMileAfter: 0.2 };
         return s as State;
       },
-      partialize: (s) => ({ role: s.role, chosen: s.chosen, driver: s.driver, lift: s.lift, handoverMin: s.handoverMin, navApp: s.navApp, rates: s.rates }),
+      partialize: (s) => ({ role: s.role, chosen: s.chosen, driver: s.driver, lift: s.lift, handoverMin: s.handoverMin, navApp: s.navApp, rates: s.rates, searchIcons: s.searchIcons }),
     },
   ),
 );

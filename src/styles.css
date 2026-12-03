@@ -2518,3 +2518,124 @@ dialog::backdrop {
 .exp-prices .toggle {
   font-size: 13.5px;
 }
+
+/* ---------- searching for a route (mode tiles) ---------- */
+
+.seek {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  --t: var(--ink);
+  --t2: #b9b9b4;
+  --carbg: var(--ink);
+  --carfg: #fff;
+}
+
+.opt.on .seek {
+  --t: #fff;
+  --t2: #6d6d68;
+  --carbg: #fff;
+  --carfg: var(--ink);
+}
+
+.seek .scene {
+  width: 100%;
+  height: 50px;
+  overflow: visible;
+}
+
+.opt .seek b {
+  font-size: 16px;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  background: linear-gradient(100deg, var(--t) 38%, var(--t2) 50%, var(--t) 62%) 0 0 / 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: seek-shine 2.2s linear infinite;
+}
+
+@keyframes seek-shine {
+  from { background-position: 100% 0; }
+  to { background-position: -50% 0; }
+}
+
+.seek .msgs {
+  position: relative;
+  display: block;
+  height: 36px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  opacity: 0.8;
+}
+
+.seek .msgs span {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  animation: seek-msg 9s infinite;
+  animation-delay: -0.6s;
+}
+
+.seek .msgs span:nth-child(2) { animation-delay: 2.4s; }
+.seek .msgs span:nth-child(3) { animation-delay: 5.4s; }
+
+@keyframes seek-msg {
+  0%, 2% { opacity: 0; transform: translateY(5px); }
+  6%, 30% { opacity: 1; transform: none; }
+  34%, 100% { opacity: 0; transform: translateY(-5px); }
+}
+
+.seek .track { stroke: currentColor; stroke-opacity: 0.25; stroke-width: 2; stroke-dasharray: 2 4; }
+.seek .stop { fill: currentColor; fill-opacity: 0.35; }
+.seek .done { stroke-width: 3; stroke-linecap: round; stroke-dasharray: 46; stroke-dashoffset: 46; }
+.seek .d1 { stroke: #9a9a94; animation: seek-d1 6s infinite; }
+.seek .d2 { stroke: #d9480f; animation: seek-d2 6s infinite; }
+.seek .d3 { stroke: var(--blue); animation: seek-d3 6s infinite; }
+.seek .dl { stroke: var(--green); stroke-dasharray: 136; stroke-dashoffset: 136; animation: seek-dl 6s infinite; }
+@keyframes seek-d1 { 0% { stroke-dashoffset: 46; } 30%, 94% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes seek-d2 { 0%, 33% { stroke-dashoffset: 46; } 63%, 94% { stroke-dashoffset: 0; } 100% { opacity: 0; } }
+@keyframes seek-d3 { 0%, 66% { stroke-dashoffset: 46; } 92%, 94% { stroke-dashoffset: 0; } 100% { opacity: 0; } }
+@keyframes seek-dl { 0% { stroke-dashoffset: 136; } 12%, 22% { stroke-dashoffset: 91; } 36%, 46% { stroke-dashoffset: 46; } 60%, 94% { stroke-dashoffset: 0; opacity: 1; } 100% { opacity: 0; stroke-dashoffset: 0; } }
+
+.seek.solo .s1 { animation: seek-lit1 6s infinite; }
+.seek.solo .s2 { animation: seek-lit2 6s infinite; }
+.seek.solo .s3 { animation: seek-lit3 6s infinite; }
+.seek.lift .s1 { animation: seek-lit1l 6s infinite; }
+.seek.lift .s2 { animation: seek-lit2l 6s infinite; }
+.seek.lift .s3 { animation: seek-lit3l 6s infinite; }
+@keyframes seek-lit1 { 0%, 29% { fill-opacity: 0.35; } 30%, 96% { fill: var(--green); fill-opacity: 1; } }
+@keyframes seek-lit2 { 0%, 62% { fill-opacity: 0.35; } 63%, 96% { fill: var(--green); fill-opacity: 1; } }
+@keyframes seek-lit3 { 0%, 91% { fill-opacity: 0.35; } 92%, 96% { fill: var(--green); fill-opacity: 1; } }
+@keyframes seek-lit1l { 0%, 11% { fill-opacity: 0.35; } 12%, 96% { fill: var(--green); fill-opacity: 1; } }
+@keyframes seek-lit2l { 0%, 35% { fill-opacity: 0.35; } 36%, 96% { fill: var(--green); fill-opacity: 1; } }
+@keyframes seek-lit3l { 0%, 59% { fill-opacity: 0.35; } 60%, 96% { fill: var(--green); fill-opacity: 1; } }
+
+.seek .badge { opacity: 0; }
+.seek .badge path { fill: #fff; }
+.seek .walk circle { fill: #6b6b6b; }
+.seek .bus circle { fill: #d9480f; }
+.seek .train circle { fill: var(--blue); }
+.seek .car circle { fill: var(--carbg); }
+.seek .car path { fill: var(--carfg); }
+.seek .walk { animation: seek-walk 6s infinite; }
+.seek .bus { animation: seek-bus 6s infinite; }
+.seek .train { animation: seek-train 6s infinite; }
+.seek .car { opacity: 1; animation: seek-car 6s infinite; }
+@keyframes seek-walk { 0% { transform: translate(12px, 26px); opacity: 1; } 30% { transform: translate(57px, 26px); opacity: 1; } 33%, 100% { transform: translate(57px, 26px); opacity: 0; } }
+@keyframes seek-bus { 0%, 30% { transform: translate(57px, 26px); opacity: 0; } 33% { transform: translate(57px, 26px); opacity: 1; } 63% { transform: translate(102px, 26px); opacity: 1; } 66%, 100% { transform: translate(102px, 26px); opacity: 0; } }
+@keyframes seek-train { 0%, 63% { transform: translate(102px, 26px); opacity: 0; } 66% { transform: translate(102px, 26px); opacity: 1; } 92%, 95% { transform: translate(148px, 26px); opacity: 1; } 100% { transform: translate(148px, 26px); opacity: 0; } }
+@keyframes seek-car { 0% { transform: translate(12px, 26px); } 12%, 22% { transform: translate(57px, 26px); } 36%, 46% { transform: translate(102px, 26px); } 60%, 94% { transform: translate(148px, 26px); opacity: 1; } 100% { transform: translate(148px, 26px); opacity: 0; } }
+
+/* A still picture for people who turn motion off. */
+@media (prefers-reduced-motion: reduce) {
+  .seek *, .opt .seek b { animation: none !important; }
+  .seek .walk { opacity: 1; transform: translate(12px, 26px); }
+  .seek .bus { opacity: 1; transform: translate(80px, 26px); }
+  .seek .train { opacity: 1; transform: translate(148px, 26px); }
+  .seek .car { transform: translate(80px, 26px); }
+  .opt .seek b { color: var(--t); background: none; }
+  .seek .msgs span:first-child { opacity: 1; }
+}
