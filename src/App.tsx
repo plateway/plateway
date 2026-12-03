@@ -5,7 +5,7 @@ import { AboutDialog } from './components/About';
 import { ImportJobs, type ImportResult } from './components/ImportJobs';
 import { InstallCard } from './components/InstallCard';
 import { MapView } from './components/MapView';
-import { resolveStart, useDriverPlan, useIsPhone, useLiftPlan, usePlaces } from './hooks';
+import { dayProgress, resolveStart, useDriverPlan, useIsPhone, useLiftPlan, usePlaces } from './hooks';
 import { dayOf } from './store';
 import { fmtDate, todayLondon } from './lib/time';
 import type { Coords } from './lib/types';
@@ -44,8 +44,13 @@ export function App() {
     for (const leg of dayPlan.plan?.legs ?? []) {
       if (leg.kind !== 'job' || !leg.jobId) continue;
       const job = driver.jobs.find((j) => j.id === leg.jobId);
-      const miles = Math.round(leg.miles * 10) / 10;
-      if (job && job.roadMiles !== miles) updateJob(job.id, { roadMiles: miles });
+      // Paid miles run from collection to delivery. A carryover's leg goes home instead, and a delivery of
+      // yesterday's carryover starts from home, so both keep the collection-to-delivery figure.
+      if (!job || job.carriedFrom) continue;
+      const raw = leg.carryover ? leg.payMiles : leg.miles;
+      if (raw == null) continue;
+      const miles = Math.round(raw * 10) / 10;
+      if (job.roadMiles !== miles) updateJob(job.id, { roadMiles: miles });
     }
   }, [dayPlan.plan]);
 
@@ -69,7 +74,9 @@ export function App() {
   }, []);
 
   const colours = useMemo(() => Object.fromEntries(lift.drivers.map((d, i) => [d.id, DRIVER_COLOURS[i % DRIVER_COLOURS.length]])), [lift.drivers]);
-  const driverStart = resolveStart(driver.start, places);
+  // After a job is marked done the rest of the day starts from its drop-off.
+  const progress = useMemo(() => dayProgress(driver, places), [driver, places]);
+  const driverStart = progress.from;
 
   useEffect(() => setSelected(null), [role, view, driver.mode]);
   useEffect(() => {
@@ -183,7 +190,7 @@ export function App() {
         <div className="panel-scroll" key={`${role}-${view}`}>
           {view === 'setup' && role === 'driver' && <DriverSetup places={places} placesError={placesError} solo={solo} lift={withLift} onImport={() => setImportFor({})} />}
           {view === 'setup' && role === 'lift' && <LiftSetup places={places} placesError={placesError} onImport={(driverId) => setImportFor({ driverId })} />}
-          {view === 'result' && role === 'driver' && <DriverResult state={dayPlan} jobs={driver.jobs} start={driverStart} selected={selected} onSelect={select} />}
+          {view === 'result' && role === 'driver' && <DriverResult state={dayPlan} jobs={driver.jobs} progress={progress} home={resolveStart(driver.homeSame ? driver.start : driver.home, places)} selected={selected} onSelect={select} />}
           {view === 'history' && role === 'driver' && <History />}
           {view === 'history' && role === 'lift' && <LiftSetup places={places} placesError={placesError} onImport={(driverId) => setImportFor({ driverId })} />}
           {view === 'result' && role === 'lift' && <LiftResult state={run} drivers={lift.drivers} colours={colours} date={lift.date} tab={liftTab} onTab={setLiftTab} selected={selected} onSelect={select} />}

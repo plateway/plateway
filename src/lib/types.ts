@@ -21,6 +21,8 @@ export type Job = {
   date?: string;
   /** Not set means still to do. */
   status?: 'done' | 'failed';
+  /** When the job was marked done or failed, so the rest of the day can be planned from there. */
+  settledAt?: number;
   inspection?: boolean;
   /** Miles printed on the job sheet. */
   sheetMiles?: number;
@@ -76,6 +78,8 @@ export type Leg = {
   parts?: TransitPart[];
   /** What a public transport leg is likely to cost. */
   fare?: import('./fares').FareEstimate;
+  /** On a carryover: road miles from collection to the real delivery address, which is what the job is paid on. */
+  payMiles?: number;
 };
 
 export type DriverPlan = {

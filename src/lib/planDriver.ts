@@ -208,6 +208,20 @@ export async function planDriver(input: DriverInput, services: DriverServices = 
   }
   if (!endsAtHome) await gap(road[road.length - 1], seq[seq.length - 1].d, home, 'gap-home', true);
 
+  // A carryover goes home tonight, but is paid on the miles from collection to where it will be delivered.
+  for (const leg of legs) {
+    if (leg.kind !== 'job' || !leg.carryover) continue;
+    const job = input.jobs.find((j) => j.id === leg.jobId);
+    const deliverAt = job?.deliver ? input.places[job.deliver] : null;
+    if (!deliverAt) continue;
+    try {
+      const t = await services.roadTable([leg.from, deliverAt]);
+      leg.payMiles = metresToMiles(t.metres[0][1]);
+    } catch {
+      /* no road distance: pay falls back to the sheet miles */
+    }
+  }
+
   // The bus fare cap is for England, so a leg that starts or ends elsewhere is not given one.
   const english = (p: Place) => !p.country || p.country === 'England';
   for (const leg of legs) leg.fare = estimateFare(leg, todayLondon(leg.start), english(leg.from) && english(leg.to));

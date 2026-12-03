@@ -21,6 +21,8 @@ export type DriverDay = {
   /** Every job the driver has entered, on any day. Each carries its own `date`. */
   jobs: Job[];
   autoOrder: boolean;
+  /** Where the driver said they are now, part-way through the day. The rest of the day is planned from here until another job is finished. */
+  here?: { place: Place; at: number };
   /** What the driver typed into the expense requests for `expenses.date`. Ignored on any other day. */
   expenses?: DayExpenses;
 };
@@ -147,7 +149,7 @@ export const useStore = create<State>()(
           const sameDay = s.driver.jobs.filter((j) => j.date === date);
           return { driver: { ...s.driver, jobs: [...others, ...mergeJobs(sameDay, jobs.map((j) => ({ ...j, date })))] } };
         }),
-      setStatus: (id, status) => set((s) => ({ driver: { ...s.driver, jobs: s.driver.jobs.map((j) => (j.id === id ? { ...j, status, rates: status ? (j.rates ?? s.rates) : undefined } : j)) } })),
+      setStatus: (id, status) => set((s) => ({ driver: { ...s.driver, jobs: s.driver.jobs.map((j) => (j.id === id ? { ...j, status, settledAt: status ? Date.now() : undefined, rates: status ? (j.rates ?? s.rates) : undefined } : j)) } })),
       restoreBackup: (b) => set((s) => ({ driver: { ...s.driver, jobs: b.jobs }, rates: b.rates, lift: b.liftDrivers ? { ...s.lift, drivers: b.liftDrivers } : s.lift })),
       updateJob: (id, patch) => set((s) => ({ driver: { ...s.driver, jobs: s.driver.jobs.map((j) => (j.id === id ? { ...j, ...patch } : j)) } })),
       removeJob: (id) => {

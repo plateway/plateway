@@ -16,6 +16,7 @@ const paths: Record<string, ReactNode> = {
   down: <path d="M6 10l6 6 6-6" />,
   swap: <path d="M7 4v16m0 0l-3-3m3 3l3-3M17 20V4m0 0l-3 3m3-3l3 3" />,
   x: <path d="M6 6l12 12M18 6L6 18" />,
+  check: <path d="M5 12.5l4.5 4.5L19 7" />,
   edit: <path d="M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4" />,
   locate: (
     <>
@@ -134,6 +135,26 @@ export function postcodeStatus(value: string, places: Places): { tone: 'ok' | 'b
   return { tone: 'ok', text: place.area ?? 'Found' };
 }
 
+/** The phone's location, with the nearest postcode when there is one. Rejects with a message a person can act on. */
+export function findMe(): Promise<Place> {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) return reject(new Error('This device cannot share its location.'));
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const { latitude: lat, longitude: lon } = pos.coords;
+        try {
+          const near = await nearestPostcode(lat, lon);
+          resolve({ postcode: near?.postcode ?? '', lat, lon, area: near?.area });
+        } catch {
+          resolve({ postcode: '', lat, lon });
+        }
+      },
+      (err) => reject(new Error(err.code === err.PERMISSION_DENIED ? 'Location is switched off for this site. Allow it in your browser settings.' : 'Could not get your location. Try again.')),
+      { enableHighAccuracy: true, timeout: 12_000, maximumAge: 60_000 },
+    );
+  });
+}
+
 export function StartField({ label, value, onChange, places, allowGps = true }: { label: string; value: StartPoint; onChange: (v: StartPoint) => void; places: Places; allowGps?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [gpsError, setGpsError] = useState('');
@@ -141,29 +162,12 @@ export function StartField({ label, value, onChange, places, allowGps = true }: 
   const status = value.place && !value.postcode ? { tone: 'ok' as const, text: 'Using your current location' } : postcodeStatus(value.postcode, places);
 
   const locate = () => {
-    if (!navigator.geolocation) {
-      setGpsError('This device cannot share its location. Type a postcode instead.');
-      return;
-    }
     setBusy(true);
     setGpsError('');
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const { latitude: lat, longitude: lon } = pos.coords;
-        try {
-          const near = await nearestPostcode(lat, lon);
-          onChange({ postcode: near?.postcode ?? '', place: { postcode: near?.postcode ?? '', lat, lon, area: near?.area } });
-        } catch {
-          onChange({ postcode: '', place: { postcode: '', lat, lon } });
-        }
-        setBusy(false);
-      },
-      (err) => {
-        setBusy(false);
-        setGpsError(err.code === err.PERMISSION_DENIED ? 'Location is switched off for this site. Allow it in your browser settings, or type a postcode.' : 'Could not get your location. Try again, or type a postcode.');
-      },
-      { enableHighAccuracy: true, timeout: 12_000, maximumAge: 60_000 },
-    );
+    findMe()
+      .then((place) => onChange({ postcode: place.postcode, place }))
+      .catch((err: Error) => setGpsError(`${err.message} Or type a postcode.`))
+      .finally(() => setBusy(false));
   };
 
   return (

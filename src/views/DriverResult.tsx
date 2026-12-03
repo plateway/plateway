@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Icon, openNav, toast, Toggle } from '../components/bits';
+import { findMe, Icon, openNav, toast, Toggle } from '../components/bits';
 import { chargedPrices, describeExpense, expenseFor, pounds2, readPrice, rideKey, ticketLabel, totalOf, type ExpenseRequest, type TicketUse } from '../lib/expense';
-import type { PlanState } from '../hooks';
+import type { DayProgress, PlanState } from '../hooks';
 import { busCap, fareText, TRAIN_PER_MILE } from '../lib/fares';
 import { money, payFor, totals } from '../lib/pay';
 import { fmtDur, fmtMiles, fmtTime, MIN, todayLondon } from '../lib/time';
@@ -12,7 +12,8 @@ import { useStore, type DayExpenses } from '../store';
 type Props = {
   state: PlanState<DriverPlan> & { retry: () => void };
   jobs: Job[];
-  start: Place | null;
+  progress: DayProgress;
+  home: Place | null;
   selected: string | null;
   onSelect: (legId: string | null) => void;
 };
@@ -152,16 +153,100 @@ function ExpenseBox({ req, id, typed, setTyped, ticket }: { req: ExpenseRequest;
   );
 }
 
-export function DriverResult({ state, jobs, start, selected, onSelect }: Props) {
+/** Jobs finished so far today, faded, each with an undo that puts it back into the plan. */
+function DoneList({ progress }: { progress: DayProgress }) {
+  const setStatus = useStore((s) => s.setStatus);
+  if (!progress.finished.length) return null;
+  return (
+    <section className="done-list" aria-label="Done today">
+      <h3>Done today</h3>
+      <ul>
+        {progress.finished.map((j, i) => (
+          <li key={j.id} className={j.status === 'failed' ? 'failed' : ''}>
+            <Icon name={j.status === 'failed' ? 'x' : 'check'} size={16} />
+            <span>
+              <b>
+                Job {i + 1}
+                {j.ref ? ` #${j.ref}` : ''}
+              </b>{' '}
+              {j.collect} → {j.carryover ? 'home' : j.deliver}
+              <small>
+                {j.status === 'failed' ? 'Aborted' : 'Done'}
+                {j.settledAt ? ` at ${fmtTime(j.settledAt)}` : ''}
+              </small>
+            </span>
+            <button type="button" className="link" onClick={() => setStatus(j.id, undefined)} aria-label={`Undo: put job ${i + 1} back to do`}>
+              Undo
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Re-plans the rest of the day from the phone's location and the time now. Only on the day itself. */
+function HereButton({ progress }: { progress: DayProgress }) {
+  const day = useStore((s) => s.driver.date);
+  const setDriver = useStore((s) => s.setDriver);
+  const [busy, setBusy] = useState(false);
+  if (day !== todayLondon()) return null;
+  return (
+    <span className="here-acts">
+      <button
+        type="button"
+        className="chip-btn"
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          findMe()
+            .then((place) => setDriver({ here: { place, at: Date.now() } }))
+            .catch((err: Error) => toast(err.message))
+            .finally(() => setBusy(false));
+        }}
+      >
+        <Icon name="locate" size={14} /> {busy ? 'Finding you…' : progress.fromHere ? 'Update where I am' : 'Use where I am now'}
+      </button>
+      {progress.fromHere && (
+        <button type="button" className="link" onClick={() => setDriver({ here: undefined })}>
+          {progress.fromJob ? 'Use the drop-off' : 'Use my start'}
+        </button>
+      )}
+    </span>
+  );
+}
+
+export function DriverResult({ state, jobs, progress, home, selected, onSelect }: Props) {
+  const start = progress.from;
   const rates = useStore((s) => s.rates);
   const setStatus = useStore((s) => s.setStatus);
   const dayPay = totals(jobs, rates);
-  const plan = state.plan;
+  const plan = progress.remaining.length ? state.plan : undefined;
   const day = useStore((s) => s.driver.date);
   const stored = useStore((s) => s.driver.expenses);
   const setDriver = useStore((s) => s.setDriver);
   const exp: DayExpenses = stored?.date === day ? stored : { date: day, dayTicket: false, ticketPrice: '', prices: {} };
   const saveExp = (patch: Partial<DayExpenses>) => setDriver({ expenses: { ...exp, ...patch } });
+  if (progress.finished.length && !progress.remaining.length) {
+    const last = progress.from;
+    return (
+      <div className="pad">
+        <div className="all-done">
+          <Icon name="check" size={22} />
+          <div>
+            <b>All jobs done for the day</b>
+            <span>{money(dayPay.earned + dayPay.toCome)} for the day. Every job is in History and pay.</span>
+          </div>
+        </div>
+        {last && home && !progress.fromJob?.carryover && (
+          <button type="button" className="btn dark wide" onClick={() => openNav({ to: home, from: last, by: 'transit', title: `Home to ${where(home)}` })}>
+            <Icon name="nav" size={18} /> Directions home
+          </button>
+        )}
+        <DoneList progress={progress} />
+      </div>
+    );
+  }
   if (!plan) {
     return (
       <div className="pad center">
@@ -239,13 +324,18 @@ export function DriverResult({ state, jobs, start, selected, onSelect }: Props) 
         </button>
       )}
 
+      <DoneList progress={progress} />
+
       <ol className="tl">
         <li className="tl-node">
           <time className="num">{fmtTime(plan.leave)}</time>
           <i className="dot" aria-hidden="true" />
           <div>
-            <b>Set off</b>
-            <span>{start ? where(start) : ''}</span>
+            <b>{progress.fromHere ? 'Carry on from where you are' : progress.fromJob ? (progress.fromJob.status === 'failed' ? 'Carry on from the aborted job' : 'Carry on from your last drop-off') : 'Set off'}</b>
+            <span>
+              {start ? (progress.fromHere ? (start.postcode ? `Near ${start.postcode}` : 'Your location') : where(start)) : ''}
+            </span>
+            <HereButton progress={progress} />
           </div>
         </li>
         {plan.legs.map((leg, legIndex) => {

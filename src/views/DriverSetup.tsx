@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Icon, JobForm, RouteThumb, StartField, toast, Toggle, DayAndTime } from '../components/bits';
-import { driverGaps, type Places, type PlanState } from '../hooks';
+import { dayProgress, driverGaps, type Places, type PlanState } from '../hooks';
 import { fareText } from '../lib/fares';
 import { money, payFor, totals } from '../lib/pay';
 import { normPostcode } from '../lib/postcodes';
@@ -18,7 +18,7 @@ type Props = {
   onImport: () => void;
 };
 
-function ModeTile({ kind, title, on, state, detail, onPick }: { kind: 'solo' | 'lift'; title: string; on: boolean; state: Props['solo']; detail: (p: DriverPlan) => string; onPick: () => void }) {
+function ModeTile({ kind, title, on, state, detail, onPick, allDone }: { kind: 'solo' | 'lift'; title: string; on: boolean; state: Props['solo']; detail: (p: DriverPlan) => string; onPick: () => void; allDone?: boolean }) {
   const p = state.plan;
   return (
     <button type="button" className={`opt${on ? ' on' : ''}`} aria-pressed={on} onClick={onPick}>
@@ -26,7 +26,9 @@ function ModeTile({ kind, title, on, state, detail, onPick }: { kind: 'solo' | '
         {title}
         <i aria-hidden="true" />
       </span>
-      {state.status === 'error' ? (
+      {allDone ? (
+        <span className="opt-msg">All jobs done for the day.</span>
+      ) : state.status === 'error' ? (
         <span className="opt-msg">Couldn't work this out. {state.error}</span>
       ) : state.status === 'loading' ? (
         <Seeking kind={kind} />
@@ -47,22 +49,120 @@ function ModeTile({ kind, title, on, state, detail, onPick }: { kind: 'solo' | '
   );
 }
 
+/** What happened to a job the driver wants off the list: aborted (kept as failed, with what was offered) or deleted. */
+function RemoveJobDialog({ job, name, onClose }: { job: Job | null; name: string; onClose: () => void }) {
+  const rates = useStore((s) => s.rates);
+  const setStatus = useStore((s) => s.setStatus);
+  const updateJob = useStore((s) => s.updateJob);
+  const removeJob = useStore((s) => s.removeJob);
+  const ref = useRef<HTMLDialogElement>(null);
+  const [step, setStep] = useState<'ask' | 'aborted'>('ask');
+  const [offered, setOffered] = useState('');
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (job && !d.open) {
+      setStep('ask');
+      setOffered(job.failedPay != null ? String(job.failedPay) : '');
+      d.showModal();
+    }
+    if (!job && d.open) d.close();
+  }, [job]);
+  const Name = name.charAt(0).toUpperCase() + name.slice(1);
+  const amount = offered.trim() === '' ? undefined : Number(offered.replace(/[£\s]/g, ''));
+  const badAmount = amount != null && !(Number.isFinite(amount) && amount >= 0);
+  return (
+    <dialog ref={ref} className="sheet-dialog" onClose={onClose} onClick={(e) => e.target === ref.current && onClose()} aria-labelledby="remove-title">
+      {job && step === 'ask' && (
+        <div className="dialog-body">
+          <h2 id="remove-title">What happened to {name}?</h2>
+          <p className="muted">
+            {job.collect || 'Collect from?'} → {job.carryover ? 'home' : job.deliver || 'deliver to?'}
+          </p>
+          <div className="nav-list">
+            <button type="button" className="nav-app choice-row" onClick={() => setStep('aborted')}>
+              <span>
+                It was aborted
+                <small>It stays in History and pay as a failed job, with what you were offered.</small>
+              </span>
+            </button>
+            <button
+              type="button"
+              className="nav-app choice-row danger"
+              onClick={() => {
+                const undo = removeJob(job.id);
+                onClose();
+                if (undo) toast(`${Name} deleted`, { label: 'Undo', run: undo });
+              }}
+            >
+              <span>
+                Delete it
+                <small>Added by mistake, or taken off you. It will not show in History.</small>
+              </span>
+            </button>
+          </div>
+          <div className="dialog-actions">
+            <button type="button" className="btn ghost grow" onClick={onClose}>
+              Keep it
+            </button>
+          </div>
+        </div>
+      )}
+      {job && step === 'aborted' && (
+        <div className="dialog-body">
+          <h2 id="remove-title">{Name} was aborted</h2>
+          <p className="muted">A failed job has no fixed rate. Type what you were offered, usually {money(rates.failedMin)} to {money(rates.failedMax)}. You can add it later in History.</p>
+          <label className="mini">
+            <span>What you were offered (£)</span>
+            <input value={offered} inputMode="decimal" placeholder={`${rates.failedMin} to ${rates.failedMax}`} onChange={(e) => setOffered(e.target.value)} aria-invalid={badAmount} />
+            <em className={badAmount ? 'bad' : ''}>{badAmount ? 'Use a number, like 25.' : ''}</em>
+          </label>
+          <div className="dialog-actions">
+            <button type="button" className="btn ghost" onClick={() => setStep('ask')}>
+              Back
+            </button>
+            <button
+              type="button"
+              className="btn dark grow"
+              disabled={badAmount}
+              onClick={() => {
+                setStatus(job.id, 'failed');
+                updateJob(job.id, { failedPay: amount });
+                onClose();
+                toast(`${Name} marked as aborted`);
+              }}
+            >
+              Save as aborted
+            </button>
+          </div>
+        </div>
+      )}
+    </dialog>
+  );
+}
+
 export function DriverSetup({ places, placesError, solo, lift, onImport }: Props) {
   const all = useStore((s) => s.driver);
   const rates = useStore((s) => s.rates);
   const setDriver = useStore((s) => s.setDriver);
   const setDayJobs = useStore((s) => s.setDayJobs);
   const updateJob = useStore((s) => s.updateJob);
-  const removeJob = useStore((s) => s.removeJob);
   const setView = useStore((s) => s.setView);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<{ job: Job; name: string } | null>(null);
+  const setStatus = useStore((s) => s.setStatus);
 
   const day = dayOf(all);
   const current = day.mode === 'solo' ? solo : lift;
   const anyPlan = current.plan ?? solo.plan ?? lift.plan;
   // In best-order mode the list follows the plan; otherwise it is the order the driver set.
-  const ordered: Job[] = day.autoOrder && anyPlan ? [...anyPlan.order.map((id) => day.jobs.find((j) => j.id === id)).filter((j): j is Job => !!j), ...day.jobs.filter((j) => !anyPlan.order.includes(j.id))] : day.jobs;
+  const progress = dayProgress(day, places);
+  const settled = progress.finished.length;
+  const allDone = settled > 0 && !progress.remaining.length;
+  // Finished jobs sit at the top, in the order they were done. In best-order mode the rest follow the plan; otherwise the order the driver set.
+  const toDo = day.autoOrder && anyPlan ? [...anyPlan.order.map((id) => progress.remaining.find((j) => j.id === id)).filter((j): j is Job => !!j), ...progress.remaining.filter((j) => !anyPlan.order.includes(j.id))] : progress.remaining;
+  const ordered: Job[] = [...progress.finished, ...toDo];
   const gaps = driverGaps(day, places);
   const dayPay = totals(day.jobs, rates);
   // Cars taken home on an earlier day and not yet given a delivery.
@@ -85,7 +185,7 @@ export function DriverSetup({ places, placesError, solo, lift, onImport }: Props
 
   const deliverToday = (carry: Job) => {
     const from = normPostcode(day.start.postcode) ?? '';
-    const delivery: Job = { id: uid(), ref: carry.ref, collect: from, deliver: carry.deliver, carryover: false, reg: carry.reg, inspection: carry.inspection, sheetMiles: carry.sheetMiles, carriedFrom: carry.id };
+    const delivery: Job = { id: uid(), ref: carry.ref, collect: from, deliver: carry.deliver, carryover: false, reg: carry.reg, inspection: carry.inspection, sheetMiles: carry.sheetMiles, roadMiles: carry.roadMiles, paidMiles: carry.paidMiles, carriedFrom: carry.id };
     saveJobs([...ordered, delivery]);
     updateJob(carry.id, { deliveredOn: day.date });
     // Without both ends it cannot be planned, so open it for the driver to finish.
@@ -106,8 +206,8 @@ export function DriverSetup({ places, placesError, solo, lift, onImport }: Props
 
         <h2 className="sec">How are you getting between jobs?</h2>
         <div className="cmp">
-          <ModeTile kind="solo" title="Solo" on={day.mode === 'solo'} state={solo} onPick={() => setDriver({ mode: 'solo' })} detail={(p) => `${fmtDur(p.gapMins)} bus, train and foot${p.fare?.lines.length ? ` · fares ${fareText(p.fare)}` : ''}`} />
-          <ModeTile kind="lift" title="With a lift" on={day.mode === 'lift'} state={lift} onPick={() => setDriver({ mode: 'lift' })} detail={(p) => `${Math.round(p.gapMiles)} miles in the lift car`} />
+          <ModeTile allDone={allDone} kind="solo" title="Solo" on={day.mode === 'solo'} state={solo} onPick={() => setDriver({ mode: 'solo' })} detail={(p) => `${fmtDur(p.gapMins)} bus, train and foot${p.fare?.lines.length ? ` · fares ${fareText(p.fare)}` : ''}`} />
+          <ModeTile allDone={allDone} kind="lift" title="With a lift" on={day.mode === 'lift'} state={lift} onPick={() => setDriver({ mode: 'lift' })} detail={(p) => `${Math.round(p.gapMiles)} miles in the lift car`} />
         </div>
 
         <div className="sec-row">
@@ -158,7 +258,7 @@ export function DriverSetup({ places, placesError, solo, lift, onImport }: Props
               );
             }
             return (
-              <li key={job.id} className="job">
+              <li key={job.id} className={`job${job.status ? ' settled' : ''}`}>
                 <RouteThumb coords={leg?.coords} label={String(i + 1)} />
                 <div className="job-main">
                   <div className="job-h">
@@ -169,11 +269,26 @@ export function DriverSetup({ places, placesError, solo, lift, onImport }: Props
                   <div className="job-rt">
                     <span className="nw">{job.collect || 'Collect from?'}</span>{' '}
                     <span className="nw">
-                      <i>→</i> {job.carryover ? 'home' : job.deliver || 'deliver to?'}
+                      <i>→</i> {job.carryover ? job.deliver || 'home' : job.deliver || 'deliver to?'}
                     </span>
                   </div>
                   <div className="job-m num">
-                    {leg ? (
+                    {job.status ? (
+                      <>
+                        {job.status === 'done' ? 'Done' : 'Aborted'}
+                        {job.settledAt ? ` at ${fmtTime(job.settledAt)}` : ''}
+                        {job.roadMiles ?? job.sheetMiles ? ` · ${fmtMiles((job.roadMiles ?? job.sheetMiles) as number)}` : ''}
+                      </>
+                    ) : leg && job.carryover ? (
+                      <>
+                        {leg.payMiles != null && (
+                          <>
+                            <strong>{fmtMiles(leg.payMiles)}</strong> to {job.deliver} ·{' '}
+                          </>
+                        )}
+                        {fmtMiles(leg.miles)} home tonight, {fmtDur(leg.mins)}
+                      </>
+                    ) : leg ? (
                       <>
                         <strong>{fmtMiles(leg.miles)}</strong> · {fmtDur(leg.mins)}
                       </>
@@ -198,21 +313,29 @@ export function DriverSetup({ places, placesError, solo, lift, onImport }: Props
                       {job.inspection ? `Inspection +${money(rates.inspection)}` : 'Inspection?'}
                     </button>
                   </div>
+                  {job.status === 'failed' ? (
+                    <button type="button" className="done-row failed" onClick={() => setStatus(job.id, undefined)} aria-label={`Job ${i + 1} is aborted. Tap to put it back to do`}>
+                      <Icon name="x" size={16} /> Aborted{job.failedPay != null ? ` · ${money(job.failedPay)} offered` : ''}
+                      <em>Undo</em>
+                    </button>
+                  ) : (
+                    <button type="button" className={`done-row${job.status === 'done' ? ' on' : ''}`} aria-pressed={job.status === 'done'} onClick={() => setStatus(job.id, job.status === 'done' ? undefined : 'done')}>
+                      <Icon name="check" size={16} /> {job.status === 'done' ? 'Done' : 'Mark as done'}
+                    </button>
+                  )}
                 </div>
                 <div className="job-acts">
-                  <button type="button" className="icon-btn small" aria-label={`Move job ${i + 1} up`} disabled={i === 0} onClick={() => move(job.id, -1)}>
+                  <button type="button" className="icon-btn small" aria-label={`Move job ${i + 1} up`} disabled={!!job.status || i <= settled} onClick={() => move(job.id, -1)}>
                     <Icon name="up" size={16} />
                   </button>
-                  <button type="button" className="icon-btn small" aria-label={`Move job ${i + 1} down`} disabled={i === ordered.length - 1} onClick={() => move(job.id, 1)}>
+                  <button type="button" className="icon-btn small" aria-label={`Move job ${i + 1} down`} disabled={!!job.status || i === ordered.length - 1} onClick={() => move(job.id, 1)}>
                     <Icon name="down" size={16} />
                   </button>
+                  <i className="acts-sep" aria-hidden="true" />
                   <button type="button" className="icon-btn small" aria-label={`Edit job ${i + 1}`} onClick={() => setEditing(job.id)}>
                     <Icon name="edit" size={16} />
                   </button>
-                  <button type="button" className="icon-btn small" aria-label={`Remove job ${i + 1}`} onClick={() => {
-                    const undo = removeJob(job.id);
-                    if (undo) toast(`Job ${i + 1} removed`, { label: 'Undo', run: undo });
-                  }}>
+                  <button type="button" className="icon-btn small" aria-label={`Remove job ${i + 1}`} onClick={() => setRemoving({ job, name: job.ref ? `job #${job.ref}` : `job ${i + 1}` })}>
                     <Icon name="x" size={16} />
                   </button>
                 </div>
@@ -234,6 +357,8 @@ export function DriverSetup({ places, placesError, solo, lift, onImport }: Props
           <AboutButton />
         </p>
       </div>
+
+      <RemoveJobDialog job={removing?.job ?? null} name={removing?.name ?? ''} onClose={() => setRemoving(null)} />
 
       <div className="bar">
         <button type="button" className="btn soft" onClick={onImport}>

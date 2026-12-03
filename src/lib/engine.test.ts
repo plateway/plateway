@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { busCap, estimateFare, fareText, sumFares } from './fares';
 import { navLink } from './links';
 import { readBackup } from './backup';
-import { DEFAULT_RATES, money, payFor, totals, weekStart } from './pay';
+import { closedAt, DEFAULT_RATES, money, payCutoff, payday, payFor, totals, weekStart } from './pay';
 import { isSketch } from '../mapData';
 import { allPostcodeOptions, chooseStops, pageFromText, parseJobSheets, postcodeOptions, type SheetPage } from './parseJobs';
 import { pageFromBoxes } from './ocrPage';
@@ -564,5 +564,41 @@ describe('expense requests', () => {
     expect(fmtAmPm(at('00:05'))).toBe('12:05 am');
     expect(fmtAmPm(at('12:00'))).toBe('12:00 pm');
     expect(fmtAmPm(at('09:07'))).toBe('9:07 am');
+  });
+});
+
+describe('pay weeks', () => {
+  const at = (date: string, time: string) => londonToEpoch(date, time);
+  it('closes at noon on Thursday and pays the Tuesday after', () => {
+    // 3 Dec 2026 is a Thursday.
+    expect(payCutoff(at('2026-12-03', '11:59'))).toBe('2026-12-03');
+    expect(payCutoff(at('2026-12-03', '12:00'))).toBe('2026-12-03');
+    expect(payCutoff(at('2026-12-03', '12:01'))).toBe('2026-12-10');
+    expect(payCutoff(at('2026-11-30', '09:00'))).toBe('2026-12-03');
+    expect(payCutoff(at('2026-12-04', '09:00'))).toBe('2026-12-10');
+    expect(payday('2026-12-03')).toBe('2026-12-08');
+  });
+
+  it('counts a job as closed when it was marked, never before its own day', () => {
+    const base: Job = { id: 'a', ref: '', collect: '', deliver: '', carryover: false, date: '2026-12-03' };
+    expect(payCutoff(closedAt({ ...base, status: 'done', settledAt: at('2026-12-03', '10:00') }))).toBe('2026-12-03');
+    expect(payCutoff(closedAt({ ...base, status: 'done', settledAt: at('2026-12-03', '15:00') }))).toBe('2026-12-10');
+    // Not marked yet, or marked the day before: counted from the evening of the job's day.
+    expect(payCutoff(closedAt(base))).toBe('2026-12-10');
+    expect(payCutoff(closedAt({ ...base, status: 'done', settledAt: at('2026-12-02', '10:00') }))).toBe('2026-12-10');
+  });
+});
+
+describe('carryover pay miles', () => {
+  it('measures a carryover from collection to its delivery address, not to home', async () => {
+    const places = { C: P('C', 0, 0), D: P('D', 0, 6), H: P('H', 2, 0) };
+    const plan = await planDriver(
+      { start: places.H, home: places.H, mode: 'lift', leaveMs: 0, jobs: [{ ...job('j', 'C', 'D', true) }], places, autoOrder: true, handoverMin: 0 },
+      fake,
+    );
+    const leg = plan.legs.find((l) => l.kind === 'job')!;
+    expect(leg.toHome).toBe(true);
+    expect(leg.payMiles).toBeCloseTo(6 * 0.621371, 1);
+    expect(leg.miles).toBeCloseTo(2 * 0.621371, 1);
   });
 });

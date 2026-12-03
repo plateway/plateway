@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon, Segmented, toast, Toggle } from '../components/bits';
-import { DEFAULT_RATES, money, paidMiles, payFor, totals, weekStart, type Rates } from '../lib/pay';
-import { addDays, fmtDate, todayLondon } from '../lib/time';
+import { closedAt, DEFAULT_RATES, money, paidMiles, payCutoff, payday, PAY_WEEK, payFor, totals, type Rates } from '../lib/pay';
+import { addDays, fmtDate, londonToEpoch, todayLondon } from '../lib/time';
 import type { Job } from '../lib/types';
 import { makeBackup, readBackup, useStore } from '../store';
 import { AboutButton } from '../components/About';
@@ -188,34 +188,35 @@ export function History() {
   const rates = useStore((s) => s.rates);
   const setDriver = useStore((s) => s.setDriver);
   const setView = useStore((s) => s.setView);
-  const [week, setWeek] = useState(() => weekStart(driver.date));
+  // Pay weeks run from noon Thursday to noon Thursday, and are paid the Tuesday after.
+  const [week, setWeek] = useState(() => payCutoff(driver.date === todayLondon() ? Date.now() : londonToEpoch(driver.date, '18:00')));
   const [open, setOpen] = useState<string | null>(null);
   const [ratesOpen, setRatesOpen] = useState(false);
 
-  const end = addDays(week, 6);
-  const inWeek = driver.jobs.filter((j) => j.date && j.date >= week && j.date <= end);
+  const prev = addDays(week, -7);
+  const inWeek = driver.jobs.filter((j) => payCutoff(closedAt(j)) === week);
   const t = totals(inWeek, rates);
   const all = totals(driver.jobs, rates);
   const days = [...new Set(inWeek.map((j) => j.date as string))].sort();
-  const thisWeek = weekStart(todayLondon());
+  const thisWeek = payCutoff(Date.now());
+  const noon = PAY_WEEK.cutoffTime === '12:00' ? '12pm' : PAY_WEEK.cutoffTime;
   const plan = (date: string) => (setDriver({ date }), setView('setup'));
 
   return (
     <div className="pad">
       <div className="band">
         <div className="band-nav">
-          <button type="button" className="icon-btn small" aria-label="Earlier week" onClick={() => (setWeek(addDays(week, -7)), setOpen(null))}>
+          <button type="button" className="icon-btn small" aria-label="Earlier pay week" onClick={() => (setWeek(addDays(week, -7)), setOpen(null))}>
             <Icon name="back" size={16} />
           </button>
           <span>
-            {week === thisWeek ? 'This week' : `Week of ${fmtDate(week)}`}
-            {week !== thisWeek && (
-              <small>
-                {fmtDate(week)} to {fmtDate(end)}
-              </small>
-            )}
+            {week === thisWeek ? 'This pay week' : `Paid ${fmtDate(payday(week))}`}
+            <small>
+              Jobs closed {fmtDate(prev)} {noon} to {fmtDate(week)} {noon}
+              {week === thisWeek ? `, paid ${fmtDate(payday(week))}` : ''}
+            </small>
           </span>
-          <button type="button" className="icon-btn small flip" aria-label="Later week" onClick={() => (setWeek(addDays(week, 7)), setOpen(null))}>
+          <button type="button" className="icon-btn small flip" aria-label="Later pay week" onClick={() => (setWeek(addDays(week, 7)), setOpen(null))}>
             <Icon name="back" size={16} />
           </button>
         </div>
@@ -230,7 +231,7 @@ export function History() {
           </div>
         </div>
         <p className="num">
-          {t.jobs === 0 ? 'No jobs in this week' : `${t.done} done · ${t.failed} failed · ${t.todo} to do · ${Math.round(t.miles)} miles done`}
+          {t.jobs === 0 ? 'No jobs in this pay week' : `${t.done} done · ${t.failed} failed · ${t.todo} to do · ${Math.round(t.miles)} miles done`}
         </p>
       </div>
 
@@ -242,7 +243,7 @@ export function History() {
           </button>
         </div>
       )}
-      {driver.jobs.length > 0 && inWeek.length === 0 && <p className="empty">Nothing planned in this week. Use the arrows to look at another week.</p>}
+      {driver.jobs.length > 0 && inWeek.length === 0 && <p className="empty">Nothing closed in this pay week. Use the arrows to look at another week.</p>}
 
       {days.map((date) => {
         const jobs = inWeek.filter((j) => j.date === date);
@@ -269,12 +270,12 @@ export function History() {
                       <span className="hjob-main">
                         <b>
                           <span className="nw">{job.collect || '?'}</span>{' '}
-                          <span className="nw">→ {job.carryover ? 'home' : job.deliver || '?'}</span>
+                          <span className="nw">→ {job.deliver || (job.carryover ? 'home' : '?')}</span>
                         </b>
                         <span className="num">
                           {STATUS_LABEL[status]}
                           {job.ref ? ` · #${job.ref}` : ''}
-                          {miles != null && !job.carryover ? ` · ${Math.round(miles * 10) / 10} mi` : ''}
+                          {miles != null ? ` · ${Math.round(miles * 10) / 10} mi` : ''}
                           {job.inspection ? ' · inspection' : ''}
                           {job.carryover ? ' · carryover' : ''}
                         </span>

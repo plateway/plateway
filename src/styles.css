@@ -869,9 +869,24 @@ ul {
 }
 
 .job-acts {
-  display: grid;
-  grid-template-columns: 36px 36px;
-  gap: 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.job-acts .icon-btn.small {
+  width: 40px;
+  height: 40px;
+}
+
+/* Keeps the move arrows apart from edit and delete, so a slip does not hit the wrong one. */
+.acts-sep {
+  width: 22px;
+  height: 1.5px;
+  margin: 10px 0;
+  background: #d6d6d2;
+  border-radius: 1px;
 }
 
 .add {
@@ -2638,4 +2653,156 @@ dialog::backdrop {
   .seek .car { transform: translate(80px, 26px); }
   .opt .seek b { color: var(--t); background: none; }
   .seek .msgs span:first-child { opacity: 1; }
+}
+
+/* ---------- job card: done, aborted, remove ---------- */
+
+.done-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 10px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1.5px solid var(--line);
+  background: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: left;
+}
+
+.done-row.on {
+  border-color: var(--green);
+  background: var(--green-s);
+  color: var(--green-ink);
+}
+
+.done-row.failed {
+  border-color: #f1c7c4;
+  background: var(--red-s);
+  color: var(--red);
+}
+
+.done-row em {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 12.5px;
+  text-decoration: underline;
+}
+
+.choice-row span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 0;
+}
+
+.choice-row small {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+
+.choice-row.danger {
+  color: var(--red);
+}
+
+/* A finished job: faded, so the jobs still to do stand out. Its Done or Aborted button stays clear, to undo it. */
+.job.settled > :not(.job-main),
+.job.settled .job-main > :not(.done-row) {
+  opacity: 0.5;
+}
+
+/* ---------- route: done today, all done ---------- */
+
+.done-list {
+  margin: 14px 0 4px;
+  padding: 10px 12px;
+  border-radius: var(--r);
+  background: var(--surface);
+}
+
+.done-list h3 {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink2);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 4px;
+}
+
+.done-list ul {
+  list-style: none;
+  display: grid;
+  gap: 2px;
+}
+
+.done-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 13.5px;
+  color: var(--ink2);
+}
+
+.done-list li > svg {
+  flex: none;
+  color: var(--green-ink);
+}
+
+.done-list li.failed > svg {
+  color: var(--red);
+}
+
+.done-list li > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.done-list li small {
+  display: block;
+  font-size: 12px;
+}
+
+.done-list .link {
+  flex: none;
+}
+
+.all-done {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 14px;
+  margin-bottom: 12px;
+  border-radius: var(--r);
+  background: var(--green-s);
+  color: var(--green-ink);
+}
+
+.all-done > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.all-done b {
+  display: block;
+  font-size: 16px;
+}
+
+.all-done span {
+  display: block;
+  font-size: 13.5px;
+  color: var(--ink);
+}
+
+.here-acts {
+  display: flex !important;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-top: 8px;
 }

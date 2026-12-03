@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { planDriver } from './lib/planDriver';
 import { planLift } from './lib/planLift';
 import { lookupPostcodes, normPostcode } from './lib/postcodes';
-import { londonToEpoch } from './lib/time';
-import type { DriverPlan, LiftPlan, Place } from './lib/types';
+import { londonToEpoch, todayLondon } from './lib/time';
+import type { DriverPlan, Job, LiftPlan, Place } from './lib/types';
 import type { DriverDay, LiftDay, StartPoint } from './store';
 
 export type Places = Record<string, Place | null | undefined>;
@@ -110,22 +110,60 @@ export function driverGaps(day: DriverDay, places: Places): string | null {
   return null;
 }
 
+/** Where the day stands: jobs finished so far, jobs still to do, and where and when the rest of the day starts. */
+export type DayProgress = {
+  /** Jobs marked done or failed, in the order they were finished. */
+  finished: Job[];
+  remaining: Job[];
+  /** Where the rest of the day starts: the last drop-off, or the start of the day. */
+  from: Place | null;
+  /** The finished job the rest of the day starts from, if any. */
+  fromJob: Job | null;
+  /** True when the rest of the day starts from the phone's location, tapped part-way through the day. */
+  fromHere: boolean;
+  leaveMs: number;
+};
+
+export function dayProgress(day: DriverDay, places: Places): DayProgress {
+  const start = resolveStart(day.start, places);
+  const home = day.homeSame ? start : resolveStart(day.home, places);
+  const leave = londonToEpoch(day.date, day.leaveAt);
+  const order = new Map(day.jobs.map((j, i) => [j.id, i]));
+  const finished = day.jobs.filter((j) => j.status).sort((a, b) => (a.settledAt ?? 0) - (b.settledAt ?? 0) || order.get(a.id)! - order.get(b.id)!);
+  const remaining = day.jobs.filter((j) => !j.status);
+  const last = finished[finished.length - 1];
+  // "Use where I am now", tapped today after the last job was finished, wins over the drop-off.
+  const here = day.here && todayLondon(day.here.at) === day.date && day.here.at >= (last?.settledAt ?? 0) ? day.here : null;
+  if (here) return { finished, remaining, from: here.place, fromJob: last ?? null, fromHere: true, leaveMs: Math.max(leave, here.at) };
+  if (!last) return { finished, remaining, from: start, fromJob: null, fromHere: false, leaveMs: leave };
+  // A failed job ends where it was to be collected; a done one where it was dropped off.
+  const from = last.status === 'failed' ? places[normPostcode(last.collect) ?? ''] : last.carryover ? home : places[normPostcode(last.deliver) ?? ''];
+  // Marked done today: carry on from then. Planning another day: keep the leave time.
+  const at = last.settledAt && todayLondon(last.settledAt) === day.date ? last.settledAt : leave;
+  return { finished, remaining, from: from ?? start, fromJob: last, fromHere: false, leaveMs: Math.max(leave, at) };
+}
+
 export function useDriverPlan(day: DriverDay, places: Places, mode: 'solo' | 'lift', handoverMin: number, enabled: boolean) {
   const ready = enabled && !driverGaps(day, places);
   const start = resolveStart(day.start, places);
   const home = day.homeSame ? start : resolveStart(day.home, places);
-  const key = ready ? JSON.stringify([mode, day.date, day.leaveAt, start, home, day.autoOrder, handoverMin, day.jobs.map((j) => [j.id, j.collect, j.deliver, j.carryover])]) : null;
+  const progress = dayProgress(day, places);
+  const offset = progress.finished.length;
+  const key =
+    ready && progress.remaining.length
+      ? JSON.stringify([mode, day.date, progress.leaveMs, progress.from, home, day.autoOrder, handoverMin, offset, progress.remaining.map((j) => [j.id, j.collect, j.deliver, j.carryover])])
+      : null;
   return useAsyncPlan<DriverPlan>(key, () =>
     planDriver({
-      start: start as Place,
+      start: (progress.from ?? start) as Place,
       home: home as Place,
       mode,
-      leaveMs: londonToEpoch(day.date, day.leaveAt),
-      jobs: day.jobs,
+      leaveMs: progress.leaveMs,
+      jobs: progress.remaining,
       places,
       autoOrder: day.autoOrder,
       handoverMin,
-    }),
+    }).then((plan) => (offset ? { ...plan, legs: plan.legs.map((l) => (l.jobNo != null ? { ...l, jobNo: l.jobNo + offset } : l)) } : plan)),
   );
 }
 

@@ -1,4 +1,4 @@
-import { addDays } from './time';
+import { addDays, fmtTime, londonToEpoch, todayLondon } from './time';
 import type { Job } from './types';
 
 /**
@@ -70,6 +70,35 @@ export function weekStart(date: string): string {
   const [y, m, d] = date.split('-').map(Number);
   const day = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
   return addDays(date, day === 0 ? -6 : 1 - day);
+}
+
+/**
+ * Pay weeks. Jobs closed by 12:00 on a Thursday are paid on the Tuesday after;
+ * a job closed later joins the next week's pay.
+ */
+export const PAY_WEEK = { cutoffDay: 4, cutoffTime: '12:00', paidDaysAfter: 5 };
+
+/** The Thursday whose noon cut-off a moment falls under, as YYYY-MM-DD. */
+export function payCutoff(ms: number): string {
+  const date = todayLondon(ms);
+  const [y, m, d] = date.split('-').map(Number);
+  const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  let ahead = (PAY_WEEK.cutoffDay - dow + 7) % 7;
+  if (ahead === 0 && fmtTime(ms) > PAY_WEEK.cutoffTime) ahead = 7;
+  return addDays(date, ahead);
+}
+
+/** The day a pay week is paid. */
+export const payday = (cutoff: string) => addDays(cutoff, PAY_WEEK.paidDaysAfter);
+
+/**
+ * When a job counts as closed: when it was marked done or failed, but never before its own day.
+ * A job not yet marked, or marked on an earlier date, counts from the evening of its day.
+ */
+export function closedAt(job: Job): number {
+  const evening = job.date ? londonToEpoch(job.date, '18:00') : Date.now();
+  if (job.status && job.settledAt && (!job.date || todayLondon(job.settledAt) >= job.date)) return job.settledAt;
+  return evening;
 }
 
 export type Totals = {
