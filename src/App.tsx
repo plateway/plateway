@@ -5,7 +5,7 @@ import { AboutDialog } from './components/About';
 import { ImportJobs, type ImportResult } from './components/ImportJobs';
 import { InstallCard } from './components/InstallCard';
 import { MapView } from './components/MapView';
-import { dayProgress, resolveStart, useDriverPlan, useIsPhone, useLiftPlan, usePlaces } from './hooks';
+import { dayProgress, homeOf, useDriverPlan, useIsPhone, useLiftPlan, usePlaces } from './hooks';
 import { dayOf } from './store';
 import { fmtDate, todayLondon } from './lib/time';
 import type { Coords } from './lib/types';
@@ -120,7 +120,8 @@ export function App() {
       addDriverJobs(res.date ?? driver.date, res.jobs);
       // "Lift from" on the sheet means a lift driver takes them to each job, so the day is planned with a lift.
       const liftFrom = res.jobs.find((j) => j.liftFrom)?.liftFrom;
-      setDriver({ ...(res.date ? { date: res.date } : {}), ...(liftFrom ? { mode: 'lift' as const } : {}) });
+      // The runner works through the sheet in its order: job 1's drop-off to job 2's collection, and so on.
+      setDriver({ ...(res.date ? { date: res.date } : {}), ...(liftFrom ? { mode: 'lift' as const, autoOrder: false } : {}) });
       if (liftFrom) {
         toast(`${res.jobs.length} job${res.jobs.length === 1 ? '' : 's'} added, planned with a lift from ${liftFrom}`);
         return;
@@ -182,11 +183,11 @@ export function App() {
         <div className="panel-scroll" key={`${role}-${view}`}>
           {view === 'setup' && role === 'driver' && <DriverSetup places={places} placesError={placesError} solo={solo} lift={withLift} onImport={() => setImportFor({})} />}
           {view === 'setup' && role === 'lift' && <LiftSetup places={places} placesError={placesError} onImport={(driverId) => setImportFor({ driverId })} />}
-          {view === 'result' && role === 'driver' && <DriverResult state={dayPlan} jobs={driver.jobs} progress={progress} home={resolveStart(driver.homeSame ? driver.start : driver.home, places)} selected={selected} onSelect={select} />}
+          {view === 'result' && role === 'driver' && <DriverResult state={dayPlan} jobs={driver.jobs} progress={progress} home={homeOf(driver, places)} selected={selected} onSelect={select} />}
           {view === 'history' && role === 'driver' && <History />}
           {view === 'pay' && role === 'driver' && <Pay />}
           {view === 'expenses' && role === 'driver' && <Expenses state={dayPlan} jobs={driver.jobs} progress={progress} />}
-          {view === 'settings' && <Settings />}
+          {view === 'settings' && <Settings places={places} />}
           {role === 'lift' && (view === 'history' || view === 'pay' || view === 'expenses') && <LiftSetup places={places} placesError={placesError} onImport={(driverId) => setImportFor({ driverId })} />}
           {view === 'result' && role === 'lift' && <LiftResult state={run} drivers={lift.drivers} colours={colours} date={lift.date} tab={liftTab} onTab={setLiftTab} selected={selected} onSelect={select} />}
         </div>

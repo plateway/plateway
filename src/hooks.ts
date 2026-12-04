@@ -98,10 +98,14 @@ function useAsyncPlan<T>(key: string | null, run: () => Promise<T>): PlanState<T
   return { ...state, retry: () => setAttempt((a) => a + 1) };
 }
 
+/** Where the driver's day ends: home, from Settings. Without one, back where the day started. */
+export function homeOf(day: DriverDay, places: Places): Place | null {
+  return resolveStart(day.home, places) ?? resolveStart(day.start, places);
+}
+
 /** What is still missing before a driver's day can be planned. Null when it is ready. */
 export function driverGaps(day: DriverDay, places: Places): string | null {
   if (!resolveStart(day.start, places)) return 'Enter the postcode you are starting from.';
-  if (!day.homeSame && !resolveStart(day.home, places)) return 'Enter your home postcode.';
   if (!day.jobs.length) return 'Add at least one job.';
   for (const j of day.jobs) {
     if (!places[j.collect]) return `Check the collection postcode ${j.collect || 'on a job'}.`;
@@ -126,7 +130,7 @@ export type DayProgress = {
 
 export function dayProgress(day: DriverDay, places: Places): DayProgress {
   const start = resolveStart(day.start, places);
-  const home = day.homeSame ? start : resolveStart(day.home, places);
+  const home = homeOf(day, places);
   const leave = londonToEpoch(day.date, day.leaveAt);
   const order = new Map(day.jobs.map((j, i) => [j.id, i]));
   const finished = day.jobs.filter((j) => j.status).sort((a, b) => (a.settledAt ?? 0) - (b.settledAt ?? 0) || order.get(a.id)! - order.get(b.id)!);
@@ -146,7 +150,7 @@ export function dayProgress(day: DriverDay, places: Places): DayProgress {
 export function useDriverPlan(day: DriverDay, places: Places, mode: 'solo' | 'lift', handoverMin: number, enabled: boolean) {
   const ready = enabled && !driverGaps(day, places);
   const start = resolveStart(day.start, places);
-  const home = day.homeSame ? start : resolveStart(day.home, places);
+  const home = homeOf(day, places);
   const progress = dayProgress(day, places);
   const offset = progress.finished.length;
   const key =

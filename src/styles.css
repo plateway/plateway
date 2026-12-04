@@ -3295,3 +3295,17 @@ label.set-row {
 .app[data-tabs] .bar.acts-strip {
   padding-bottom: 12px;
 }
+
+.set-card.set-pad {
+  padding: 14px 16px;
+}
+.set-card.set-pad .hint {
+  margin: 8px 0 0;
+}
+.home-note {
+  margin: 6px 0 4px;
+}
+.home-note .link {
+  font-size: inherit;
+  padding: 0;
+}

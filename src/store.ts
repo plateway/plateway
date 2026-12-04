@@ -179,7 +179,8 @@ export const useStore = create<State>()(
         if (!driverOld && !liftOld) return null;
         const liftJobsCleared = liftOld ? lift.drivers.reduce((n, d) => n + d.jobs.length, 0) : 0;
         set((s) => ({
-          driver: driverOld ? { ...s.driver, date: today } : s.driver,
+          // Each day starts from home, when there is one in Settings.
+          driver: driverOld ? { ...s.driver, date: today, ...(s.driver.home.postcode ? { start: { postcode: s.driver.home.postcode, place: null } } : {}) } : s.driver,
           lift: liftOld ? { ...s.lift, date: today, drivers: s.lift.drivers.map((d) => ({ ...d, jobs: [], ownWayHome: false })) } : s.lift,
           view: view === 'result' ? 'setup' : view,
         }));
@@ -201,13 +202,15 @@ export const useStore = create<State>()(
     }),
     {
       name: STORE_KEY,
-      version: 2,
+      version: 3,
       // Before version 1 jobs had no day of their own: they belonged to whichever day was on screen.
       migrate: (stored, version) => {
         const s = stored as Partial<State>;
         if (version < 1 && s.driver) s.driver = { ...s.driver, jobs: (s.driver.jobs ?? []).map((j) => ({ ...j, date: j.date ?? s.driver!.date })) };
         // Version 1 shipped with 10p a mile by mistake; the real rate is 20p. Keep any rate the driver set themselves.
         if (version < 2 && s.rates && s.rates.perMileAfter === 0.1) s.rates = { ...s.rates, perMileAfter: 0.2 };
+        // Version 3 keeps home in Settings. Someone who finished back where they started had their home as the start.
+        if (version < 3 && s.driver && s.driver.homeSame !== false && s.driver.start?.postcode) s.driver = { ...s.driver, home: { postcode: s.driver.start.postcode, place: null } };
         return s as State;
       },
       partialize: (s) => ({ role: s.role, chosen: s.chosen, driver: s.driver, lift: s.lift, handoverMin: s.handoverMin, navApp: s.navApp, rates: s.rates, searchIcons: s.searchIcons, actionLayout: s.actionLayout }),

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon, JobForm, openNav, RouteThumb, StartField, toast, Toggle, DayAndTime } from '../components/bits';
 import { ActionBar } from '../components/ActionBar';
-import { dayProgress, driverGaps, resolveStart, type Places, type PlanState } from '../hooks';
+import { dayProgress, driverGaps, homeOf, type Places, type PlanState } from '../hooks';
 import { fareText } from '../lib/fares';
 import { abortNote, money, payFor, totals } from '../lib/pay';
 import { AbortRefField } from './History';
@@ -178,7 +178,8 @@ export function DriverSetup({ places, placesError, solo, lift, onImport }: Props
   const ordered: Job[] = [...progress.finished, ...toDo];
   const gaps = driverGaps(day, places);
   const dayPay = totals(day.jobs, rates);
-  const home = resolveStart(day.homeSame ? day.start : day.home, places);
+  const home = homeOf(day, places);
+  const homePc = normPostcode(day.home.postcode);
   const finishedAt = Math.max(0, ...progress.finished.map((j) => j.settledAt ?? 0));
   const goHome = () => progress.from && home && openNav({ to: home, from: progress.from, by: progress.fromJob?.carryover ? 'drive' : 'transit', title: `Home to ${home.postcode || home.area || 'home'}` });
   // Cars taken home on an earlier day and not yet given a delivery.
@@ -200,7 +201,8 @@ export function DriverSetup({ places, placesError, solo, lift, onImport }: Props
   const patch = (id: string, p: Partial<Job>) => saveJobs(ordered.map((j) => (j.id === id ? { ...j, ...p } : j)));
 
   const deliverToday = (carry: Job) => {
-    const from = normPostcode(day.start.postcode) ?? '';
+    // Yesterday's carryover is at home, so its delivery starts there.
+    const from = homePc ?? normPostcode(day.start.postcode) ?? '';
     const delivery: Job = { id: uid(), ref: carry.ref, collect: from, deliver: carry.deliver, carryover: false, reg: carry.reg, inspection: carry.inspection, sheetMiles: carry.sheetMiles, roadMiles: carry.roadMiles, paidMiles: carry.paidMiles, carriedFrom: carry.id };
     saveJobs([...ordered, delivery]);
     updateJob(carry.id, { deliveredOn: day.date });
@@ -214,10 +216,20 @@ export function DriverSetup({ places, placesError, solo, lift, onImport }: Props
         <DayAndTime date={day.date} leaveAt={day.leaveAt} onChange={setDriver} />
 
         <StartField label="Start from" value={day.start} onChange={(start) => setDriver({ start })} places={places} />
-        <Toggle checked={day.homeSame} onChange={(homeSame) => setDriver({ homeSame })}>
-          I finish the day back where I start
-        </Toggle>
-        {!day.homeSame && <StartField label="Home" value={day.home} onChange={(home) => setDriver({ home })} places={places} allowGps={false} />}
+        <p className="hint home-note">
+          {homePc ? <>You finish the day at home, {homePc}. </> : <>You finish back where you start. </>}
+          {homePc && normPostcode(day.start.postcode) !== homePc && (
+            <>
+              <button type="button" className="link" onClick={() => setDriver({ start: { postcode: homePc, place: null } })}>
+                Start from home
+              </button>{' '}
+              ·{' '}
+            </>
+          )}
+          <button type="button" className="link" onClick={() => setView('settings')}>
+            {homePc ? 'Change home' : 'Add your home'}
+          </button>
+        </p>
         {placesError && <p className="hint bad">{placesError}</p>}
 
         {allDone && (

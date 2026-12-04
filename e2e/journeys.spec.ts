@@ -587,6 +587,27 @@ test('driver pastes email text', async ({ page }) => {
   // "Lift from" on the sheet: a lift driver takes them to their jobs, so the day switches to a lift.
   await expect(page.getByText('2 jobs added, planned with a lift from ALEX')).toBeVisible();
   await expect(page.getByRole('button', { name: /^With a lift/ })).toHaveAttribute('aria-pressed', 'true');
+  // The runner follows the sheet: job 1's drop-off to job 2's collection. So the sheet's order is kept.
+  await expect(page.getByRole('button', { name: 'Your order. Use the best order' })).toBeVisible();
+  await expect(page.locator('.jobs > li').first()).toContainText('#12000001');
+});
+
+test('home is set in Settings, and each day starts and finishes there', async ({ page }) => {
+  await open(page);
+  await tab(page, 'Settings');
+  await page.getByLabel('Home postcode').fill('TS1 1EG');
+  await expect(page.locator('.settings')).toContainText('Middlesbrough');
+  await fitsScreen(page, 'settings with home');
+  await shot(page, '64-settings-home');
+  await tab(page, 'Plan');
+  await expect(page.getByLabel('Start from')).toHaveValue('TS1 1EG');
+  await expect(page.getByText('You finish the day at home, TS1 1EG.')).toBeVisible();
+  // Starting somewhere else for one day, then back to home.
+  await page.getByLabel('Start from').fill('TS3 8AT');
+  await page.getByRole('button', { name: 'Start from home' }).click();
+  await expect(page.getByLabel('Start from')).toHaveValue('TS1 1EG');
+  await page.getByRole('button', { name: 'Change home' }).click();
+  await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible();
 });
 
 test('lift driver plans a run for three drivers', async ({ page, context }) => {
@@ -698,6 +719,11 @@ test('the next morning the planner opens on a fresh day, for both drivers', asyn
   await page.getByLabel('Carryover: the car goes home tonight').check();
   await page.getByRole('button', { name: 'Add job', exact: true }).click();
   await expect(page.locator('.jobs > li')).toHaveCount(2);
+  // Home is in Settings; today the driver started somewhere else.
+  await tab(page, 'Settings');
+  await page.getByLabel('Home postcode').fill('TS1 1EG');
+  await tab(page, 'Plan');
+  await page.getByLabel('Start from').fill('TS3 8AT');
 
   // Overnight: the app is opened again the next morning.
   await page.clock.setFixedTime(new Date('2026-11-24T06:30:00Z'));
@@ -706,11 +732,20 @@ test('the next morning the planner opens on a fresh day, for both drivers', asyn
   await expect(page.locator('.jobs > li')).toHaveCount(0);
   await expect(page.getByText('New day. Earlier jobs are in History.')).toBeVisible();
   await expect(page.getByText(/You took .* home on Mon/)).toBeVisible();
+  // A new day starts from home again.
   await expect(page.getByLabel('Start from')).toHaveValue('TS1 1EG');
   await fitsScreen(page, 'new day');
   await shot(page, '56-new-day');
+  // Last night's carryover is collected from home, even if the day starts elsewhere.
+  await page.getByLabel('Start from').fill('TS3 8AT');
+  await page.getByRole('button', { name: 'Deliver it this day' }).click();
+  // It had no delivery address yet, so it opens to be finished.
+  await expect(page.locator('.jobs > li').first().getByLabel('Collect from')).toHaveValue('TS1 1EG');
+  await page.locator('.jobs > li').first().getByRole('button', { name: 'Cancel' }).click();
+  await page.getByLabel('Start from').fill('TS1 1EG');
+  // History: yesterday, and today with the carryover's delivery.
   await tab(page, 'History');
-  await expect(page.locator('.hday')).toHaveCount(1);
+  await expect(page.locator('.hday')).toHaveCount(2);
 
   // A day planned ahead is left alone.
   await tab(page, 'Plan');

@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { APP_NAME } from '../brand';
-import { Icon, Toggle } from '../components/bits';
+import { Icon, StartField, Toggle } from '../components/bits';
+import type { Places } from '../hooks';
+import { normPostcode } from '../lib/postcodes';
 import { openAbout } from '../components/About';
 import { money, PAY_WEEK } from '../lib/pay';
 import { useStore, type ActionLayout } from '../store';
@@ -13,7 +15,10 @@ const LAYOUTS: { id: ActionLayout; label: string; note: string }[] = [
   { id: 'shrink', label: 'Floating, small while scrolling', note: 'Stacked in the corner, and shrink to round icons while you scroll.' },
 ];
 
-export function Settings() {
+export function Settings({ places }: { places: Places }) {
+  const home = useStore((s) => s.driver.home);
+  const start = useStore((s) => s.driver.start);
+  const setDriver = useStore((s) => s.setDriver);
   const role = useStore((s) => s.role);
   const switchRole = useStore((s) => s.switchRole);
   const rates = useStore((s) => s.rates);
@@ -41,6 +46,27 @@ export function Settings() {
           </div>
         </div>
       </section>
+
+      {driver && (
+        <section>
+          <h2>Home</h2>
+          <div className="set-card set-pad">
+            <StartField
+              label="Home postcode"
+              value={home}
+              places={places}
+              allowGps={false}
+              onChange={(next) => {
+                // Today's start follows home while it was empty or was the old home.
+                const startPc = normPostcode(start.postcode);
+                const followsHome = !start.place && (!startPc || startPc === normPostcode(home.postcode));
+                setDriver(followsHome ? { home: next, start: { postcode: next.postcode, place: null } } : { home: next });
+              }}
+            />
+            <p className="hint">Each day starts and finishes here. A car you took home last night is collected from here. You can still start somewhere else for a day on the Plan screen.</p>
+          </div>
+        </section>
+      )}
 
       {driver && (
         <section>
