@@ -11,15 +11,17 @@ import { fmtDate, todayLondon } from './lib/time';
 import type { Coords } from './lib/types';
 import { driverMap, legCoords, liftMap } from './mapData';
 import { DRIVER_COLOURS, useStore } from './store';
-import { DriverResult } from './views/DriverResult';
+import { DriverResult, Expenses } from './views/DriverResult';
+import { Settings } from './views/Settings';
+import { TabBar, VIEW_TITLE } from './components/TabBar';
 import { DriverSetup } from './views/DriverSetup';
-import { History } from './views/History';
+import { History, Pay } from './views/History';
 import { LiftResult, type LiftTab } from './views/LiftResult';
 import { LiftSetup } from './views/LiftSetup';
-import { ROLE_NAME, RoleChooser } from './views/RoleChooser';
+import { RoleChooser } from './views/RoleChooser';
 
 export function App() {
-  const { role, chosen, view, driver: everyDay, lift, handoverMin, switchRole, setView, setDriver, setLift, addDriverJobs, addTeamJobs, updateJob } = useStore();
+  const { role, chosen, view, driver: everyDay, lift, handoverMin, setView, setDriver, setLift, addDriverJobs, addTeamJobs, updateJob } = useStore();
   // Planning works on the jobs of the day on screen; history keeps every day.
   const driver = useMemo(() => dayOf(everyDay), [everyDay]);
   const phone = useIsPhone();
@@ -62,7 +64,7 @@ export function App() {
       if (!changed) return;
       const { role: now, liftJobsCleared: cleared, driverJobsBefore: before } = { ...useStore.getState(), ...changed };
       if (now === 'lift' && cleared) toast(`New day. Your drivers are kept; last run's ${cleared === 1 ? 'job was' : `${cleared} jobs were`} cleared.`, { label: 'Undo', run: changed.undo });
-      else if (now === 'driver' && before) toast('New day. Earlier jobs are in History and pay.', { label: 'Undo', run: changed.undo });
+      else if (now === 'driver' && before) toast('New day. Earlier jobs are in History.', { label: 'Undo', run: changed.undo });
     };
     check();
     document.addEventListener('visibilitychange', check);
@@ -154,8 +156,8 @@ export function App() {
     );
 
   return (
-    <div className="app" data-view={view} data-sheet={sheetOpen ? sheet : undefined}>
-      <section className="panel" aria-label={view === 'setup' ? 'Plan the day' : view === 'history' ? 'History and pay' : 'The plan'}>
+    <div className="app" data-view={view} data-sheet={sheetOpen ? sheet : undefined} data-tabs={view !== 'result' ? '' : undefined}>
+      <section className="panel" aria-label={view === 'setup' ? 'Plan the day' : view === 'result' ? 'The plan' : (VIEW_TITLE[view] ?? '')}>
         {sheetOpen && (
           <button type="button" className="grab" aria-label={sheet === 'half' ? 'Show the full plan' : 'Show the map'} onClick={() => setSheet(sheet === 'half' ? 'full' : 'half')}>
             <i />
@@ -163,27 +165,11 @@ export function App() {
         )}
         {view !== 'result' && (
           <header className="top">
-            <span className="brand">{APP_NAME}</span>
-            <button type="button" className="role-chip" onClick={switchRole} aria-label={`Planning as ${ROLE_NAME[role]}. Switch`}>
-              <b>{ROLE_NAME[role]}</b>
-              <span>Switch</span>
-            </button>
+            <h1 className="page-title">{VIEW_TITLE[view] ?? APP_NAME}</h1>
+            <span className="brand-mark" aria-label={APP_NAME}>
+              {APP_NAME}
+            </span>
           </header>
-        )}
-        {view !== 'result' && role === 'driver' && (
-          <nav className="tabs" aria-label="Sections">
-            <Segmented
-              flat
-              wide
-              label="Section"
-              value={view === 'history' ? 'history' : 'setup'}
-              onChange={setView}
-              options={[
-                { id: 'setup', label: 'Plan' },
-                { id: 'history', label: 'History and pay' },
-              ]}
-            />
-          </nav>
         )}
         {view === 'result' && !phone && resultTop}
         {view !== 'result' && <InstallCard />}
@@ -192,15 +178,19 @@ export function App() {
           {view === 'setup' && role === 'lift' && <LiftSetup places={places} placesError={placesError} onImport={(driverId) => setImportFor({ driverId })} />}
           {view === 'result' && role === 'driver' && <DriverResult state={dayPlan} jobs={driver.jobs} progress={progress} home={resolveStart(driver.homeSame ? driver.start : driver.home, places)} selected={selected} onSelect={select} />}
           {view === 'history' && role === 'driver' && <History />}
-          {view === 'history' && role === 'lift' && <LiftSetup places={places} placesError={placesError} onImport={(driverId) => setImportFor({ driverId })} />}
+          {view === 'pay' && role === 'driver' && <Pay />}
+          {view === 'expenses' && role === 'driver' && <Expenses state={dayPlan} jobs={driver.jobs} progress={progress} />}
+          {view === 'settings' && <Settings />}
+          {role === 'lift' && (view === 'history' || view === 'pay' || view === 'expenses') && <LiftSetup places={places} placesError={placesError} onImport={(driverId) => setImportFor({ driverId })} />}
           {view === 'result' && role === 'lift' && <LiftResult state={run} drivers={lift.drivers} colours={colours} date={lift.date} tab={liftTab} onTab={setLiftTab} selected={selected} onSelect={select} />}
         </div>
+        {view !== 'result' && <TabBar />}
       </section>
 
       <main className="mapwrap">
         <MapView lines={map.lines} pins={map.pins} fitKey={`${role}|${view}|${planKey}|${phone}|${liftTab}`} focus={focus} padding={padding} />
         {sheetOpen && resultTop}
-        {!map.lines.length && view !== 'result' && !phone && <p className="map-msg quiet">Your route will show here once your start and jobs are in.</p>}
+        {!map.lines.length && view !== 'result' && !phone && <p className="map-msg quiet">{role === 'driver' && progress.finished.length && !progress.remaining.length ? 'All jobs done for the day.' : 'Your route will show here once your start and jobs are in.'}</p>}
       </main>
 
       <ImportJobs open={!!importFor} showPay={!importFor?.driverId} forWhom={importDriver ? importDriver.callSign || importDriver.name || undefined : undefined} onClose={() => setImportFor(null)} onAdd={onImported} />

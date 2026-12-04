@@ -1,0 +1,114 @@
+import { useState } from 'react';
+import { APP_NAME } from '../brand';
+import { Icon, Toggle } from '../components/bits';
+import { openAbout } from '../components/About';
+import { money, PAY_WEEK } from '../lib/pay';
+import { useStore, type ActionLayout } from '../store';
+import { BackupBox, RatesDialog } from './History';
+import { ROLE_NAME } from './RoleChooser';
+
+const LAYOUTS: { id: ActionLayout; label: string; note: string }[] = [
+  { id: 'strip', label: 'In a strip', note: 'Side by side above the tabs. They never cover a job.' },
+  { id: 'float', label: 'Floating', note: 'Stacked in the bottom right corner.' },
+  { id: 'shrink', label: 'Floating, small while scrolling', note: 'Stacked in the corner, and shrink to round icons while you scroll.' },
+];
+
+export function Settings() {
+  const role = useStore((s) => s.role);
+  const switchRole = useStore((s) => s.switchRole);
+  const rates = useStore((s) => s.rates);
+  const layout = useStore((s) => s.actionLayout);
+  const setLayout = useStore((s) => s.setActionLayout);
+  const searchIcons = useStore((s) => s.searchIcons);
+  const setSearchIcons = useStore((s) => s.setSearchIcons);
+  const [ratesOpen, setRatesOpen] = useState(false);
+  const driver = role === 'driver';
+  const day = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+  return (
+    <div className="pad settings">
+      <section>
+        <h2>You</h2>
+        <div className="set-card">
+          <div className="set-row">
+            <span>
+              Planning as
+              <small>{ROLE_NAME[role]}</small>
+            </span>
+            <button type="button" className="link" onClick={switchRole}>
+              Switch
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {driver && (
+        <section>
+          <h2>Pay</h2>
+          <div className="set-card">
+            <button type="button" className="set-row" onClick={() => setRatesOpen(true)}>
+              <span>
+                Rates
+                <small className="num">
+                  {money(rates.perMove)} a move · {Math.round(rates.perMileAfter * 1000) / 10}p a mile over {rates.includedMiles} · {money(rates.inspection)} inspection
+                </small>
+              </span>
+              <Icon name="chev" size={16} />
+            </button>
+            <div className="set-row">
+              <span>
+                Pay week
+                <small>
+                  Jobs closed by {PAY_WEEK.cutoffTime === '12:00' ? '12pm' : PAY_WEEK.cutoffTime} {day[PAY_WEEK.cutoffDay]} are paid the {day[(PAY_WEEK.cutoffDay + PAY_WEEK.paidDaysAfter) % 7]} after. An aborted job without its VMO is paid a week later.
+                </small>
+              </span>
+            </div>
+          </div>
+        </section>
+      )}
+
+      <section>
+        <h2>Plan screen buttons</h2>
+        <fieldset className="set-card set-radios">
+          <legend className="sr-only">Where Screenshots and See route sit</legend>
+          {LAYOUTS.map((l) => (
+            <label key={l.id} className="set-row">
+              <span>
+                {l.label}
+                <small>{l.note}</small>
+              </span>
+              <input type="radio" name="action-layout" checked={layout === l.id} onChange={() => setLayout(l.id)} />
+            </label>
+          ))}
+        </fieldset>
+      </section>
+
+      <section>
+        <h2>Route search</h2>
+        <div className="set-card set-pad">
+          <Toggle checked={searchIcons} onChange={setSearchIcons}>
+            Show moving bus, train and car icons while your route is worked out
+          </Toggle>
+        </div>
+      </section>
+
+      {driver && (
+        <section>
+          <h2>Your data</h2>
+          <BackupBox />
+        </section>
+      )}
+
+      <section>
+        <h2>About</h2>
+        <div className="set-card">
+          <button type="button" className="set-row" onClick={openAbout}>
+            <span>About {APP_NAME}, privacy and sources</span>
+            <Icon name="chev" size={16} />
+          </button>
+        </div>
+      </section>
+      <RatesDialog open={ratesOpen} onClose={() => setRatesOpen(false)} />
+    </div>
+  );
+}

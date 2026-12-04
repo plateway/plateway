@@ -1,8 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { APP_NAME, CONTACT, SOURCE_URL } from '../brand';
 import { create } from 'zustand';
-import { useStore } from '../store';
-import { Toggle } from './bits';
 
 const useAbout = create<{ open: boolean; set: (open: boolean) => void }>((set) => ({ open: false, set: (open) => set({ open }) }));
 export const openAbout = () => useAbout.getState().set(true);
@@ -10,15 +8,13 @@ export const openAbout = () => useAbout.getState().set(true);
 export function AboutButton({ className = 'link' }: { className?: string }) {
   return (
     <button type="button" className={className} onClick={openAbout}>
-      Settings and about
+      About {APP_NAME}
     </button>
   );
 }
 
 export function AboutDialog() {
   const { open, set } = useAbout();
-  const searchIcons = useStore((s) => s.searchIcons);
-  const setSearchIcons = useStore((s) => s.setSearchIcons);
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;
@@ -29,18 +25,13 @@ export function AboutDialog() {
   return (
     <dialog ref={ref} className="full-dialog" onClose={() => set(false)} aria-labelledby="about-title">
       <div className="dialog-head">
-        <h2 id="about-title">Settings and about</h2>
+        <h2 id="about-title">About {APP_NAME}</h2>
         <button type="button" className="icon-btn" aria-label="Close" onClick={() => set(false)}>
           ✕
         </button>
       </div>
       <div className="dialog-scroll about">
-        <h3>Settings</h3>
-        <Toggle checked={searchIcons} onChange={setSearchIcons}>
-          Show moving bus, train and car icons while your route is worked out
-        </Toggle>
-
-        <h3>About {APP_NAME}</h3>
+        <h3>What it is</h3>
         <p>
           {APP_NAME} helps vehicle delivery drivers plan their day. It is free, made by a driver, and is <b>not connected to or approved by</b> any vehicle logistics or auction company.
         </p>
@@ -101,6 +92,13 @@ export function AboutDialog() {
               Material Symbols
             </a>{' '}
             by Google, Apache License 2.0.
+          </li>
+          <li>
+            Settings icon:{' '}
+            <a href="https://lucide.dev" target="_blank" rel="noopener noreferrer">
+              Lucide
+            </a>
+            , ISC License.
           </li>
         </ul>
 

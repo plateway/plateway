@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { busCap, estimateFare, fareText, sumFares } from './fares';
 import { navLink } from './links';
 import { readBackup } from './backup';
-import { closedAt, DEFAULT_RATES, money, payCutoff, payday, payFor, totals, weekStart } from './pay';
+import { abortNote, closedAt, DEFAULT_RATES, money, payCutoff, payday, payFor, payWeekOf, totals, weekStart } from './pay';
 import { isSketch } from '../mapData';
 import { allPostcodeOptions, chooseStops, pageFromText, parseJobSheets, postcodeOptions, type SheetPage } from './parseJobs';
 import { pageFromBoxes } from './ocrPage';
@@ -379,9 +379,9 @@ describe('pay', () => {
     expect(payFor(j({}), DEFAULT_RATES)).toMatchObject({ total: 20, waiting: 'miles' });
   });
 
-  it('pays a failed job what the driver was offered, and nothing until they say', () => {
-    expect(payFor(j({ status: 'failed', sheetMiles: 74 }), DEFAULT_RATES)).toMatchObject({ total: 0, waiting: 'failed-amount' });
-    expect(payFor(j({ status: 'failed', failedPay: 25, inspection: true }), DEFAULT_RATES).total).toBe(25);
+  it('pays an aborted job the move and its bonus, never the inspection or miles', () => {
+    expect(payFor(j({ status: 'failed', sheetMiles: 74 }), DEFAULT_RATES)).toMatchObject({ total: 20, waiting: undefined });
+    expect(payFor(j({ status: 'failed', failedPay: 25, inspection: true, sheetMiles: 120 }), DEFAULT_RATES).total).toBe(45);
   });
 
   it('does not pay a carryover until it is delivered', () => {
@@ -395,7 +395,7 @@ describe('pay', () => {
 
   it('adds up a week', () => {
     const week = [j({ sheetMiles: 74, status: 'done' }), j({ sheetMiles: 30, status: 'done', inspection: true }), j({ status: 'failed', failedPay: 15 }), j({ sheetMiles: 40 })];
-    expect(totals(week, DEFAULT_RATES)).toEqual({ jobs: 4, done: 2, failed: 1, todo: 1, earned: 65.8, toCome: 20, miles: 104 });
+    expect(totals(week, DEFAULT_RATES)).toEqual({ jobs: 4, done: 2, failed: 1, todo: 1, earned: 85.8, toCome: 20, miles: 104 });
   });
 
   it('keeps the rate a job was settled at when rates change later', () => {
@@ -605,6 +605,25 @@ describe('pay weeks', () => {
     // Not marked yet, or marked the day before: counted from the evening of the job's day.
     expect(payCutoff(closedAt(base))).toBe('2026-12-10');
     expect(payCutoff(closedAt({ ...base, status: 'done', settledAt: at('2026-12-02', '10:00') }))).toBe('2026-12-10');
+  });
+
+  it('pays an aborted job a week later unless its VMO is in by the cut-off', () => {
+    const aborted: Job = { id: 'a', ref: '', collect: '', deliver: '', carryover: false, date: '2026-12-03', status: 'failed', settledAt: at('2026-12-03', '09:00') };
+    expect(payWeekOf({ ...aborted, vmoAt: at('2026-12-03', '11:00') })).toBe('2026-12-03');
+    expect(payWeekOf(aborted)).toBe('2026-12-10');
+    // VMO sent after the cut-off: the next week, and never later than without one.
+    expect(payWeekOf({ ...aborted, vmoAt: at('2026-12-05', '10:00') })).toBe('2026-12-10');
+    expect(payWeekOf({ ...aborted, vmoAt: at('2026-12-20', '10:00') })).toBe('2026-12-10');
+    expect(payWeekOf({ ...aborted, status: 'done' })).toBe('2026-12-03');
+  });
+
+  it('asks for the abort job number until it is filled in', () => {
+    const aborted: Job = { id: 'a', ref: '12000001', collect: '', deliver: '', carryover: false, date: '2026-12-03', status: 'failed' };
+    expect(abortNote(aborted)).toBe(' · abort no. missing');
+    expect(abortNote({ ...aborted, abortRef: '  ' })).toBe(' · abort no. missing');
+    expect(abortNote({ ...aborted, abortRef: '12000001' })).toBe('');
+    expect(abortNote({ ...aborted, abortRef: '12000555' })).toBe(' · abort #12000555');
+    expect(abortNote({ ...aborted, status: 'done' })).toBe('');
   });
 });
 

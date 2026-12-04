@@ -34,6 +34,14 @@ async function open(page: Page, role: 'Plate driver' | 'Lift driver' = 'Plate dr
   await page.getByRole('button', { name: new RegExp(`^${role}`) }).click();
 }
 
+/** Opens a section from the tab bar at the bottom. */
+async function tab(page: Page, name: 'Plan' | 'History' | 'Pay' | 'Expenses' | 'Settings') {
+  await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name, exact: true }).click();
+}
+
+/** The button that opens the job form: "Type in postcodes" before the first job, then "Add a job by postcode". */
+const ADD = /^(Add a job by postcode|Type in postcodes)$/;
+
 /**
  * The page must never be wider than the screen, and nothing a person can see
  * may poke out past its edges. A stretched tick box once pushed a label off
@@ -63,7 +71,7 @@ async function setDay(page: Page, leave = '07:30') {
   await page.getByLabel('Leave at').fill(leave);
 }
 
-async function addJob(_page: Page, scope: ReturnType<Page['locator']> | Page, collect: string, deliver: string | null, ref = '', opener = 'Add a job by postcode') {
+async function addJob(_page: Page, scope: ReturnType<Page['locator']> | Page, collect: string, deliver: string | null, ref = '', opener: string | RegExp = ADD) {
   await scope.getByRole('button', { name: opener }).click();
   await scope.getByLabel('Collect from').fill(collect);
   if (deliver) await scope.getByLabel('Deliver to').fill(deliver);
@@ -98,20 +106,21 @@ test('opens with a splash, asks who is planning, and remembers the answer', asyn
   await expect(page.getByRole('heading', { name: "Who's planning today?" })).toHaveCount(0);
 
   // Switch goes back to the choice, and the other screen loads.
-  await page.getByRole('button', { name: 'Planning as Lift driver. Switch' }).click();
+  await tab(page, 'Settings');
+  await page.getByRole('button', { name: 'Switch' }).click();
   await page.getByRole('button', { name: /^Plate driver/ }).click();
-  await expect(page.getByText('No jobs yet.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'No jobs yet' })).toBeVisible();
 });
 
 test('driver plans a day by typing postcodes, in lift and solo mode', async ({ page }) => {
   const phone = test.info().project.name === 'phone';
   await open(page);
-  await expect(page.locator('.top .brand')).toHaveText('Plateway');
-  await expect(page.getByRole('button', { name: 'Planning as Plate driver. Switch' })).toBeVisible();
-  await expect(page.getByText('No jobs yet.')).toBeVisible();
+  await expect(page.locator('.top .brand-mark')).toHaveText('Plateway');
+  await expect(page.getByRole('heading', { name: 'Plan', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'No jobs yet' })).toBeVisible();
   await fitsScreen(page, 'empty setup');
   await shot(page, '01-empty');
-  await page.getByRole('button', { name: 'Add a job by postcode' }).click();
+  await page.getByRole('button', { name: ADD }).click();
   await shot(page, '01-job-form');
   await page.getByRole('button', { name: 'Cancel' }).click();
 
@@ -197,13 +206,13 @@ test('driver plans a day by typing postcodes, in lift and solo mode', async ({ p
   await expect(page.locator('.jobs > li')).toHaveCount(3);
 });
 
-test('plate driver sees what each job pays, keeps a history, and marks jobs done or failed', async ({ page }) => {
+test('plate driver sees what each job pays, keeps a history, and marks jobs done or aborted', async ({ page }) => {
   await open(page);
   await setDay(page);
   await page.getByLabel('Start from').fill('TS1 1EG');
 
   // A 74-mile job from the sheet: £20 for the move plus 20p for each of the 14 miles over 60.
-  await page.getByRole('button', { name: 'Add a job by postcode' }).click();
+  await page.getByRole('button', { name: ADD }).click();
   await page.getByLabel('Collect from').fill('TS3 8AT');
   await page.getByLabel('Deliver to').fill('WF6 1FL');
   await page.getByLabel('Job number (optional)').fill('12000001');
@@ -228,18 +237,19 @@ test('plate driver sees what each job pays, keeps a history, and marks jobs done
   await shot(page, '50-plan-pay');
 
   // History: nothing earned until a job is marked.
-  const sections = page.getByRole('group', { name: 'Section' });
-  await sections.getByRole('button', { name: 'History and pay' }).click();
+  await tab(page, 'Pay');
   const band = page.locator('.band');
-  await expect(band).toContainText('0 done · 0 failed · 2 to do');
   await expect(band.locator('.band-main')).toContainText('£0.00');
   await expect(band.locator('.band-main')).toContainText('£50.80');
+  await fitsScreen(page, 'pay');
+  await tab(page, 'History');
+  await expect(band).toContainText('0 done · 0 aborted · 2 to do');
   await fitsScreen(page, 'history');
 
   const row1 = page.locator('.hday li').filter({ hasText: '#12000001' });
   await row1.getByRole('button').first().click();
   await row1.getByRole('group', { name: 'What happened' }).getByRole('button', { name: 'Done' }).click();
-  await expect(band.locator('.band-main')).toContainText('£22.80');
+  await expect(row1.locator('.hjob-pay')).toHaveText('£22.80');
   // Typed miles win over the sheet; clearing them goes back to the sheet.
   await row1.getByLabel('Miles paid').fill('100');
   await expect(row1.locator('.sum-line')).toContainText('£28.00');
@@ -248,39 +258,62 @@ test('plate driver sees what each job pays, keeps a history, and marks jobs done
   await fitsScreen(page, 'history, job open');
   await shot(page, '51-history-job-open');
 
-  // A failed job pays nothing until the driver says what was offered.
+  // An aborted job pays the move plus a bonus, never the inspection or miles.
+  // Without its VMO it is paid a week later, so it moves to the next pay week.
   const row2 = page.locator('.hday li').filter({ hasText: 'TS17 0EY' });
   await row2.getByRole('button').first().click();
-  await row2.getByRole('group', { name: 'What happened' }).getByRole('button', { name: 'Failed' }).click();
-  await expect(row2.locator('.hjob-pay')).toHaveText('Add amount');
-  await row2.getByLabel('What you were offered (£)').fill('abc');
+  await row2.getByRole('group', { name: 'What happened' }).getByRole('button', { name: 'Aborted' }).click();
+  await expect(row2).toHaveCount(0);
+  await expect(band).toContainText('1 done · 0 aborted · 0 to do');
+  await page.getByRole('button', { name: 'Later pay week' }).click();
+  await expect(row2).toContainText('VMO not in');
+  await expect(row2).toContainText('abort no. missing');
+  await expect(row2.locator('.hjob-pay')).toHaveText('£20.00');
+  await row2.getByRole('button').first().click();
+  // The abort job number is asked for: the job's own number or a new one.
+  await expect(row2.getByText('Fill this in: the same job number, or the new one you were given.')).toBeVisible();
+  await row2.getByLabel('Abort job number').fill('12999999');
+  await expect(row2).toContainText('abort #12999999');
+  await expect(row2).not.toContainText('abort no. missing');
+  await fitsScreen(page, 'history, aborted job open');
+  await row2.getByText('VMO submitted').click();
+  await expect(row2).toHaveCount(0);
+  await page.getByRole('button', { name: 'Earlier pay week' }).click();
+  await expect(row2).not.toContainText('VMO not in');
+  await row2.getByRole('button').first().click();
+  await row2.getByLabel('Bonus offered (£)').fill('abc');
   await expect(row2.getByText('Use a number, like 25.')).toBeVisible();
-  await row2.getByLabel('What you were offered (£)').fill('25');
-  await expect(row2.locator('.hjob-pay')).toHaveText('£25.00');
-  await expect(band.locator('.band-main')).toContainText('£47.80');
-  await expect(band).toContainText('1 done · 1 failed · 0 to do · 74 miles done');
+  await row2.getByLabel('Bonus offered (£)').fill('25');
+  await expect(row2.locator('.hjob-pay')).toHaveText('£45.00');
+  await expect(row2.locator('.breakdown')).toContainText('Move£20.00');
+  await expect(row2.locator('.breakdown')).toContainText('Bonus£25.00');
+  await expect(band).toContainText('1 done · 1 aborted · 0 to do · 74 miles done');
   await shot(page, '52-history-week');
+  await tab(page, 'Pay');
+  await expect(band.locator('.band-main')).toContainText('£67.80');
+  await expect(page.locator('.pay-days')).toContainText('£67.80');
 
   // Rates can be changed, and put back.
   await page.getByRole('button', { name: 'Change rates' }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByText('Jobs already marked done or failed keep the rates they were paid at.')).toBeVisible();
+  await expect(dialog.getByText('Jobs already marked done or aborted keep the rates they were paid at.')).toBeVisible();
   await expect(dialog.getByLabel('Each mile after (pence)')).toHaveValue('20');
   await dialog.getByLabel('Each move (£)').fill('25');
   await fitsScreen(page, 'rates');
   await shot(page, '53-rates');
   await dialog.getByRole('button', { name: 'Save rates' }).click();
   // Both jobs are settled, so a new rate does not rewrite what they paid.
-  await expect(band.locator('.band-main')).toContainText('£47.80');
+  await expect(band.locator('.band-main')).toContainText('£67.80');
   await page.getByRole('button', { name: 'Change rates' }).click();
   await dialog.getByRole('button', { name: 'Back to standard' }).click();
   await dialog.getByRole('button', { name: 'Save rates' }).click();
-  await expect(band.locator('.band-main')).toContainText('£47.80');
+  await expect(band.locator('.band-main')).toContainText('£67.80');
 
   // It is all still there after closing and reopening the app.
   await page.reload();
-  await sections.getByRole('button', { name: 'History and pay' }).click();
-  await expect(band.locator('.band-main')).toContainText('£47.80');
+  await tab(page, 'Pay');
+  await expect(band.locator('.band-main')).toContainText('£67.80');
+  await tab(page, 'History');
   await page.getByRole('button', { name: 'Earlier pay week' }).click();
   await expect(page.getByText('Nothing closed in this pay week.')).toBeVisible();
   await page.getByRole('button', { name: 'Later pay week' }).click();
@@ -292,7 +325,7 @@ test('a carryover is paid when delivered, and is offered for delivery on a later
   await open(page);
   await setDay(page);
   await page.getByLabel('Start from').fill('TS1 1EG');
-  await page.getByRole('button', { name: 'Add a job by postcode' }).click();
+  await page.getByRole('button', { name: ADD }).click();
   await page.getByLabel('Collect from').fill('TS15 9ZS');
   await page.getByLabel('Deliver to').fill('NE37 3HT');
   await page.getByLabel('Job number (optional)').fill('12000009');
@@ -322,16 +355,17 @@ test('a carryover is paid when delivered, and is offered for delivery on a later
   await expect(page.getByText(/You took #12000009 home/)).toHaveCount(0);
 
   // Both days are in the history, and only the delivery is paid.
-  await page.getByRole('group', { name: 'Section' }).getByRole('button', { name: 'History and pay' }).click();
+  await tab(page, 'History');
   await expect(page.locator('.hday')).toHaveCount(2);
   await expect(page.locator('.hday').first().locator('.hjob-pay')).toHaveText('When delivered');
   await expect(page.locator('.hday').last().locator('.hjob-pay')).toHaveText('£20.00');
-  await expect(page.locator('.band-main')).toContainText('£20.00');
   await expect(page.locator('.band-nav')).toContainText(/Jobs closed \w{3} \d+ \w{3} 12pm to Thu \d+ \w{3} 12pm/);
+  await tab(page, 'Pay');
+  await expect(page.locator('.band-main')).toContainText('£20.00');
   await shot(page, '56-pay-week');
 
   // Taking the delivery off again puts the car back on offer.
-  await page.getByRole('group', { name: 'Section' }).getByRole('button', { name: 'Plan' }).click();
+  await tab(page, 'Plan');
   await page.getByRole('button', { name: 'Remove job 1' }).click();
   await page.getByRole('dialog').getByRole('button', { name: /^Delete it/ }).click();
   await expect(page.getByText(/You took #12000009 home on Mon/)).toBeVisible();
@@ -363,31 +397,55 @@ test('removing a job can be undone, and history can be backed up and restored', 
   await expect(cards).toHaveCount(2);
   await expect(page.getByText('#12000001')).toBeVisible();
 
-  // Aborted keeps the job, as failed, with what was offered.
+  // Aborted keeps the job, paid the move and the bonus offered.
   await page.getByRole('button', { name: 'Remove job 1' }).click();
   await ask.getByRole('button', { name: /^It was aborted/ }).click();
   const aborted = page.getByRole('dialog', { name: 'Job #12000001 was aborted' });
-  await aborted.getByLabel('What you were offered (£)').fill('15');
+  await expect(aborted.getByText('Without the VMO, it is paid a week later.')).toBeVisible();
+  await aborted.getByLabel('Bonus offered (£)').fill('15');
+  // The abort number starts as the job number; it must not be left empty.
+  const abortNo = aborted.getByLabel('Abort job number');
+  await expect(abortNo).toHaveValue('12000001');
+  await abortNo.fill('');
+  await expect(aborted.getByRole('button', { name: 'Save as aborted' })).toBeDisabled();
+  await expect(aborted.getByText('Fill this in: the same job number, or the new one you were given.')).toBeVisible();
+  await abortNo.fill('12000555');
+  await expect(aborted.getByText('A new number for the abort.')).toBeVisible();
+  await aborted.getByRole('button', { name: 'Use the job number, #12000001' }).click();
+  await expect(abortNo).toHaveValue('12000001');
+  await aborted.getByText('VMO submitted').click();
+  await expect(aborted.getByText('In by 12pm Thursday, it is paid the Tuesday after.')).toBeVisible();
+  await fitsScreen(page, 'aborted dialog');
+  await shot(page, '12b-aborted-dialog');
   await aborted.getByRole('button', { name: 'Save as aborted' }).click();
   await expect(cards).toHaveCount(2);
-  await expect(cards.first()).toContainText('Aborted · £15.00 offered');
+  // A finished job folds to one line with what it pays. Tapping it opens the card to undo.
+  await expect(cards.first()).toHaveClass(/done-line/);
+  await expect(cards.first()).toContainText('Aborted');
+  await expect(cards.first()).toContainText('£35.00');
+  await expect(cards.first()).not.toContainText('VMO not in');
+  await expect(cards.first()).not.toContainText('abort');
+  await cards.first().getByRole('button', { name: /aborted\. Open it/ }).click();
+  await expect(cards.first()).toContainText('Aborted · £35.00');
   await cards.first().getByRole('button', { name: /is aborted/ }).click();
   await expect(cards.first().getByRole('button', { name: 'Mark as done' })).toBeVisible();
 
   // Each job card has its own Mark as done. A finished job moves to the top, faded.
   await cards.filter({ hasText: '#12000002' }).getByRole('button', { name: 'Mark as done' }).click();
   await expect(cards.first()).toContainText('#12000002');
-  await expect(cards.first()).toHaveClass(/settled/);
-  await expect(cards.first().getByRole('button', { name: 'Done' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(cards.first()).toHaveClass(/done-line/);
   await fitsScreen(page, 'job cards');
   await cards.first().scrollIntoViewIfNeeded();
   await shot(page, '13-job-cards');
+  await cards.first().getByRole('button', { name: /done\. Open it/ }).click();
+  await expect(cards.first()).toHaveClass(/settled/);
+  await expect(cards.first().getByRole('button', { name: 'Done' })).toHaveAttribute('aria-pressed', 'true');
   await cards.first().getByRole('button', { name: 'Done' }).click();
-  await expect(cards.filter({ hasText: '#12000002' })).not.toHaveClass(/settled/);
+  await expect(cards.filter({ hasText: '#12000002' })).not.toHaveClass(/settled|done-line/);
 
   // Save a backup file.
-  await page.getByRole('group', { name: 'Section' }).getByRole('button', { name: 'History and pay' }).click();
-  await fitsScreen(page, 'history with backup box');
+  await tab(page, 'Settings');
+  await fitsScreen(page, 'settings with backup box');
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save backup' }).click()]);
   const file = test.info().outputPath('backup.json');
   await download.saveAs(file);
@@ -396,10 +454,12 @@ test('removing a job can be undone, and history can be backed up and restored', 
   // A new phone: everything gone, then restored from the file.
   await page.evaluate(() => localStorage.clear());
   await open(page);
-  await page.getByRole('group', { name: 'Section' }).getByRole('button', { name: 'History and pay' }).click();
+  await tab(page, 'History');
   await expect(page.getByText('No jobs yet. Every job you plan is kept here')).toBeVisible();
+  await tab(page, 'Settings');
   await page.getByLabel('Choose a backup file').setInputFiles(file);
   await expect(page.getByRole('status')).toContainText('Restored 2 jobs from');
+  await tab(page, 'History');
   // The jobs are on next Monday, so they are in a later pay week (one or two on, depending on today).
   for (let i = 0; i < 2 && !(await page.locator('.hday li').count()); i++) await page.getByRole('button', { name: 'Later pay week' }).click();
   await expect(page.locator('.hday li')).toHaveCount(2);
@@ -407,8 +467,11 @@ test('removing a job can be undone, and history can be backed up and restored', 
   // A file that is not a backup changes nothing and says why.
   const junk = test.info().outputPath('junk.json');
   writeFileSync(junk, '{"hello":1}');
+  await tab(page, 'Settings');
   await page.getByLabel('Choose a backup file').setInputFiles(junk);
   await expect(page.getByRole('status')).toContainText("That file isn't a Plateway backup.");
+  await tab(page, 'History');
+  for (let i = 0; i < 2 && !(await page.locator('.hday li').count()); i++) await page.getByRole('button', { name: 'Later pay week' }).click();
   await expect(page.locator('.hday li')).toHaveCount(2);
 });
 
@@ -440,9 +503,8 @@ test('with no signal, the last plan is still shown', async ({ page, context }) =
 test('the About page says what leaves the phone and credits the data', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByText('Not connected to any logistics company.')).toBeVisible();
-  await page.getByRole('button', { name: 'Settings and about' }).click();
-  const about = page.getByRole('dialog', { name: 'Settings and about' });
-  await expect(about.getByLabel('Show moving bus, train and car icons while your route is worked out')).toBeChecked();
+  await page.getByRole('button', { name: 'About Plateway' }).click();
+  const about = page.getByRole('dialog', { name: 'About Plateway' });
   await expect(about).toContainText('any vehicle logistics or auction company');
   await expect(about).toContainText('Screenshots of job sheets are read on the phone and are not uploaded.');
   await expect(about.getByRole('link', { name: 'these timetable sources' })).toHaveAttribute('href', 'https://transitous.org/sources/');
@@ -622,7 +684,7 @@ test('the next morning the planner opens on a fresh day, for both drivers', asyn
   await open(page);
   await page.getByLabel('Start from').fill('TS1 1EG');
   await addJob(page, page, 'TS17 0EY', 'NE37 3HT');
-  await page.getByRole('button', { name: 'Add a job by postcode' }).click();
+  await page.getByRole('button', { name: ADD }).click();
   await page.getByLabel('Collect from').fill('TS15 9ZS');
   await page.getByLabel('Carryover: the car goes home tonight').check();
   await page.getByRole('button', { name: 'Add job', exact: true }).click();
@@ -633,22 +695,23 @@ test('the next morning the planner opens on a fresh day, for both drivers', asyn
   await page.reload();
   await expect(page.getByLabel('Day', { exact: true })).toHaveValue('2026-11-24');
   await expect(page.locator('.jobs > li')).toHaveCount(0);
-  await expect(page.getByText('New day. Earlier jobs are in History and pay.')).toBeVisible();
+  await expect(page.getByText('New day. Earlier jobs are in History.')).toBeVisible();
   await expect(page.getByText(/You took .* home on Mon/)).toBeVisible();
   await expect(page.getByLabel('Start from')).toHaveValue('TS1 1EG');
   await fitsScreen(page, 'new day');
   await shot(page, '56-new-day');
-  await page.getByRole('group', { name: 'Section' }).getByRole('button', { name: 'History and pay' }).click();
+  await tab(page, 'History');
   await expect(page.locator('.hday')).toHaveCount(1);
 
   // A day planned ahead is left alone.
-  await page.getByRole('group', { name: 'Section' }).getByRole('button', { name: 'Plan' }).click();
+  await tab(page, 'Plan');
   await page.getByLabel('Day', { exact: true }).fill('2026-11-26');
   await page.reload();
   await expect(page.getByLabel('Day', { exact: true })).toHaveValue('2026-11-26');
 
   // Lift driver: the team stays, last run's jobs go, and Undo brings them back.
   await page.clock.setFixedTime(new Date('2026-11-24T07:00:00Z'));
+  await tab(page, 'Settings');
   await page.getByRole('button', { name: 'Switch' }).click();
   await page.getByRole('button', { name: /^Lift driver/ }).click();
   await page.getByRole('button', { name: 'Add a driver' }).click();
@@ -688,7 +751,7 @@ test('bad input is explained in plain words', async ({ page }) => {
   await expect(page.getByText("We can't find ZZ99 9ZZ. Check it and try again.")).toBeVisible();
   await page.getByLabel('Start from').fill('HELLO THERE');
   await expect(page.getByText("That doesn't look like a full UK postcode.")).toBeVisible();
-  await page.getByRole('button', { name: 'Add a job by postcode' }).click();
+  await page.getByRole('button', { name: ADD }).click();
   await page.getByRole('button', { name: 'Add job', exact: true }).click();
   await expect(page.getByText('Enter the full collection postcode, like TS3 8AT.')).toBeVisible();
   await page.getByLabel('Collect from').fill('TS3 8AT');
@@ -901,10 +964,9 @@ test('while the day is worked out, each tile shows it is searching, then the tim
   await expect(page.locator('.seek')).toHaveCount(0);
 
   // With the icons switched off in Settings, the search shows the words only.
-  await page.getByRole('button', { name: 'Settings and about' }).click();
-  const settings = page.getByRole('dialog', { name: 'Settings and about' });
-  await settings.getByLabel('Show moving bus, train and car icons while your route is worked out').uncheck();
-  await settings.getByRole('button', { name: 'Close' }).click();
+  await tab(page, 'Settings');
+  await page.getByLabel('Show moving bus, train and car icons while your route is worked out').uncheck();
+  await tab(page, 'Plan');
   hold = true;
   await page.getByLabel('Leave at').fill('08:15');
   await expect(solo.locator('.seek')).toBeVisible();
@@ -962,9 +1024,13 @@ test('marking a job done re-plans the rest of the day from its drop-off', async 
   // The jobs screen shows them faded at the top, and History has them.
   if (phone) await page.getByRole('button', { name: 'Show the map' }).click().catch(() => {});
   await page.getByRole('button', { name: 'Jobs' }).click();
-  await expect(page.locator('.jobs > li.settled')).toHaveCount(2);
-  await expect(page.getByRole('button', { name: /^Solo/ })).toContainText('All jobs done for the day');
-  await page.getByRole('group', { name: 'Section' }).getByRole('button', { name: 'History and pay' }).click();
+  await expect(page.locator('.jobs > li.done-line')).toHaveCount(2);
+  await expect(page.locator('.day-sum')).toContainText('All 2 jobs done');
+  await expect(page.getByRole('button', { name: /^Solo/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Go home' })).toBeVisible();
+  await fitsScreen(page, 'plan, all done');
+  await shot(page, '15b-plan-all-done');
+  await tab(page, 'History');
   await expect(page.locator('.band')).toContainText('2 done');
 });
 
@@ -1001,4 +1067,51 @@ test('part-way through the day, the rest can be planned from where the driver is
   await first.getByRole('button', { name: 'Use the drop-off' }).click();
   await expect(first).toContainText('Carry on from your last drop-off');
   await expect(first).toContainText('NE37 3HT');
+});
+
+test('the map turns with a twist or right-drag, and a compass puts north back up', async ({ page }) => {
+  const phone = test.info().project.name === 'phone';
+  await open(page);
+  await setDay(page);
+  await page.getByLabel('Start from').fill('TS1 1EG');
+  await addJob(page, page, 'TS3 8AT', 'WF6 1FL');
+  await page.getByRole('button', { name: /^With a lift/ }).click();
+  await page.getByRole('button', { name: 'See route' }).click();
+  await expect(page.locator('.map[data-ready=true]')).toBeVisible();
+  await page.waitForTimeout(1500);
+  const north = page.getByRole('button', { name: 'Turn the map back to north up' });
+  await expect(north).toHaveCount(0);
+
+  const box = (await page.locator('.map-canvas').boundingBox())!;
+  const cx = box.x + box.width / 2;
+  const cy = box.y + (phone ? box.height * 0.25 : box.height / 2);
+  if (phone) {
+    // Two fingers twisting a quarter turn, sent as real touch events.
+    const cdp = await page.context().newCDPSession(page);
+    const fingers = (deg: number) => {
+      const r = 60;
+      const a = (deg * Math.PI) / 180;
+      return [
+        { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a), id: 1 },
+        { x: cx - r * Math.cos(a), y: cy - r * Math.sin(a), id: 2 },
+      ];
+    };
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: fingers(0) });
+    for (let d = 5; d <= 60; d += 5) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: fingers(d) });
+      await page.waitForTimeout(16);
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  } else {
+    await page.mouse.move(cx, cy);
+    await page.mouse.down({ button: 'right' });
+    for (let i = 1; i <= 12; i++) await page.mouse.move(cx + i * 15, cy, { steps: 2 });
+    await page.mouse.up({ button: 'right' });
+  }
+  await expect(north).toBeVisible();
+  await page.waitForTimeout(800);
+  await fitsScreen(page, 'map turned');
+  await shot(page, '04-map-turned');
+  await north.click();
+  await expect(north).toHaveCount(0);
 });

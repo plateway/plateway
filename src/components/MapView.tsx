@@ -64,11 +64,14 @@ export function MapView({ lines, pins, fitKey, focus, padding }: Props) {
   const markers = useRef<Marker[]>([]);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [bearing, setBearing] = useState(0);
 
   useEffect(() => {
     if (!box.current) return;
-    const m = new MapLibre({ container: box.current, style: STYLE, bounds: UK, attributionControl: false, dragRotate: false, pitchWithRotate: false });
-    m.touchZoomRotate.disableRotation();
+    // Two fingers twist the map on a phone; right-drag or Ctrl-drag turns it with a mouse. It stays flat: no tilt.
+    const m = new MapLibre({ container: box.current, style: STYLE, bounds: UK, attributionControl: false, pitchWithRotate: false, maxPitch: 0 });
+    m.touchPitch.disable();
+    m.on('rotate', () => setBearing(m.getBearing()));
     map.current = m;
     m.on('load', () => {
       m.addSource('routes', { type: 'geojson', data: toFeatures([]) });
@@ -144,6 +147,14 @@ export function MapView({ lines, pins, fitKey, focus, padding }: Props) {
           Fix the map
         </a>
       </p>
+      {Math.abs(bearing) > 0.5 && (
+        <button type="button" className="map-north" aria-label="Turn the map back to north up" title="North up" onClick={() => map.current?.resetNorth({ duration: 400 })}>
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" style={{ transform: `rotate(${-bearing}deg)` }}>
+            <path d="M12 2.5 16.5 12h-9z" fill="#c21f1f" />
+            <path d="M12 21.5 7.5 12h9z" fill="#9a9a94" />
+          </svg>
+        </button>
+      )}
       {failed && <p className="map-msg">The map could not load. Your plan is still worked out below; check your connection to see it on the map.</p>}
     </div>
   );

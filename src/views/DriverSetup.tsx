@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { Icon, JobForm, RouteThumb, StartField, toast, Toggle, DayAndTime } from '../components/bits';
-import { dayProgress, driverGaps, type Places, type PlanState } from '../hooks';
+import { Icon, JobForm, openNav, RouteThumb, StartField, toast, Toggle, DayAndTime } from '../components/bits';
+import { ActionBar } from '../components/ActionBar';
+import { dayProgress, driverGaps, resolveStart, type Places, type PlanState } from '../hooks';
 import { fareText } from '../lib/fares';
-import { money, payFor, totals } from '../lib/pay';
+import { abortNote, money, payFor, totals } from '../lib/pay';
+import { AbortRefField } from './History';
 import { normPostcode } from '../lib/postcodes';
 import { fmtDate, fmtDur, fmtMiles, fmtTime, MIN } from '../lib/time';
 import type { DriverPlan, Job } from '../lib/types';
 import { dayOf, uid, useStore } from '../store';
-import { AboutButton } from '../components/About';
 import { Seeking } from '../components/Seeking';
 
 type Props = {
@@ -49,7 +50,7 @@ function ModeTile({ kind, title, on, state, detail, onPick, allDone }: { kind: '
   );
 }
 
-/** What happened to a job the driver wants off the list: aborted (kept as failed, with what was offered) or deleted. */
+/** What happened to a job the driver wants off the list: aborted (kept as failed, paid the move and any bonus) or deleted. */
 function RemoveJobDialog({ job, name, onClose }: { job: Job | null; name: string; onClose: () => void }) {
   const rates = useStore((s) => s.rates);
   const setStatus = useStore((s) => s.setStatus);
@@ -58,12 +59,16 @@ function RemoveJobDialog({ job, name, onClose }: { job: Job | null; name: string
   const ref = useRef<HTMLDialogElement>(null);
   const [step, setStep] = useState<'ask' | 'aborted'>('ask');
   const [offered, setOffered] = useState('');
+  const [vmo, setVmo] = useState(false);
+  const [abortRef, setAbortRef] = useState('');
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
     if (job && !d.open) {
       setStep('ask');
       setOffered(job.failedPay != null ? String(job.failedPay) : '');
+      setVmo(job.vmoAt != null);
+      setAbortRef(job.abortRef ?? job.ref ?? '');
       d.showModal();
     }
     if (!job && d.open) d.close();
@@ -83,7 +88,7 @@ function RemoveJobDialog({ job, name, onClose }: { job: Job | null; name: string
             <button type="button" className="nav-app choice-row" onClick={() => setStep('aborted')}>
               <span>
                 It was aborted
-                <small>It stays in History and pay as a failed job, with what you were offered.</small>
+                <small>It stays in History and pay. You're paid the move and any bonus, not the inspection.</small>
               </span>
             </button>
             <button
@@ -111,12 +116,19 @@ function RemoveJobDialog({ job, name, onClose }: { job: Job | null; name: string
       {job && step === 'aborted' && (
         <div className="dialog-body">
           <h2 id="remove-title">{Name} was aborted</h2>
-          <p className="muted">A failed job has no fixed rate. Type what you were offered, usually {money(rates.failedMin)} to {money(rates.failedMax)}. You can add it later in History.</p>
+          <p className="muted">
+            An aborted job pays the {money(rates.perMove)} move plus any bonus you were offered, usually {money(rates.failedMin)} to {money(rates.failedMax)}. The inspection isn't paid. You can change this later in History.
+          </p>
           <label className="mini">
-            <span>What you were offered (£)</span>
+            <span>Bonus offered (£)</span>
             <input value={offered} inputMode="decimal" placeholder={`${rates.failedMin} to ${rates.failedMax}`} onChange={(e) => setOffered(e.target.value)} aria-invalid={badAmount} />
             <em className={badAmount ? 'bad' : ''}>{badAmount ? 'Use a number, like 25.' : ''}</em>
           </label>
+          <AbortRefField value={abortRef} jobRef={job.ref} onChange={setAbortRef} />
+          <Toggle checked={vmo} onChange={setVmo}>
+            VMO submitted
+          </Toggle>
+          <p className="hint">{vmo ? 'In by 12pm Thursday, it is paid the Tuesday after.' : 'Without the VMO, it is paid a week later.'}</p>
           <div className="dialog-actions">
             <button type="button" className="btn ghost" onClick={() => setStep('ask')}>
               Back
@@ -124,10 +136,10 @@ function RemoveJobDialog({ job, name, onClose }: { job: Job | null; name: string
             <button
               type="button"
               className="btn dark grow"
-              disabled={badAmount}
+              disabled={badAmount || !abortRef.trim()}
               onClick={() => {
                 setStatus(job.id, 'failed');
-                updateJob(job.id, { failedPay: amount });
+                updateJob(job.id, { failedPay: amount, abortRef: abortRef.trim(), vmoAt: vmo ? (job.vmoAt ?? Date.now()) : undefined });
                 onClose();
                 toast(`${Name} marked as aborted`);
               }}
@@ -152,6 +164,7 @@ export function DriverSetup({ places, placesError, solo, lift, onImport }: Props
   const [editing, setEditing] = useState<string | null>(null);
   const [removing, setRemoving] = useState<{ job: Job; name: string } | null>(null);
   const setStatus = useStore((s) => s.setStatus);
+  const [openDone, setOpenDone] = useState<string | null>(null);
 
   const day = dayOf(all);
   const current = day.mode === 'solo' ? solo : lift;
@@ -165,6 +178,9 @@ export function DriverSetup({ places, placesError, solo, lift, onImport }: Props
   const ordered: Job[] = [...progress.finished, ...toDo];
   const gaps = driverGaps(day, places);
   const dayPay = totals(day.jobs, rates);
+  const home = resolveStart(day.homeSame ? day.start : day.home, places);
+  const finishedAt = Math.max(0, ...progress.finished.map((j) => j.settledAt ?? 0));
+  const goHome = () => progress.from && home && openNav({ to: home, from: progress.from, by: progress.fromJob?.carryover ? 'drive' : 'transit', title: `Home to ${home.postcode || home.area || 'home'}` });
   // Cars taken home on an earlier day and not yet given a delivery.
   const waiting = all.jobs.filter((j) => j.carryover && j.date && j.date < day.date && !j.deliveredOn && j.status !== 'failed');
 
@@ -204,18 +220,47 @@ export function DriverSetup({ places, placesError, solo, lift, onImport }: Props
         {!day.homeSame && <StartField label="Home" value={day.home} onChange={(home) => setDriver({ home })} places={places} allowGps={false} />}
         {placesError && <p className="hint bad">{placesError}</p>}
 
+        {allDone && (
+          <div className="day-sum" role="status">
+            <b>
+              <i>
+                <Icon name="check" size={18} />
+              </i>
+              All {settled} {settled === 1 ? 'job' : 'jobs'} done
+            </b>
+            <div className="num">
+              <span>
+                <strong>{money(dayPay.earned)}</strong>earned today
+              </span>
+              <span>
+                <strong>{Math.round(dayPay.miles)} mi</strong>on jobs
+              </span>
+              {finishedAt > 0 && (
+                <span>
+                  <strong>{fmtTime(finishedAt)}</strong>finished
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+
+        {day.jobs.length > 0 && !allDone && (
+          <>
         <h2 className="sec">How are you getting between jobs?</h2>
         <div className="cmp">
           <ModeTile allDone={allDone} kind="solo" title="Solo" on={day.mode === 'solo'} state={solo} onPick={() => setDriver({ mode: 'solo' })} detail={(p) => `${fmtDur(p.gapMins)} bus, train and foot${p.fare?.lines.length ? ` · fares ${fareText(p.fare)}` : ''}`} />
           <ModeTile allDone={allDone} kind="lift" title="With a lift" on={day.mode === 'lift'} state={lift} onPick={() => setDriver({ mode: 'lift' })} detail={(p) => `${Math.round(p.gapMiles)} miles in the lift car`} />
         </div>
+          </>
+        )}
 
+        {day.jobs.length > 0 && (
         <div className="sec-row">
           <h2 className="sec">
-            Jobs
+            {allDone ? "Today's jobs" : 'Jobs'}
             {day.jobs.length > 0 && <span className="sec-pay num"> · {money(dayPay.earned + dayPay.toCome)} for the day</span>}
           </h2>
-          {day.jobs.length > 1 &&
+          {day.jobs.length > 1 && !allDone &&
             (day.autoOrder ? (
               <span className="tag good">{anyPlan?.ordersChecked ? `Shortest of ${anyPlan.ordersChecked} orders` : 'Best order'}</span>
             ) : (
@@ -224,6 +269,7 @@ export function DriverSetup({ places, placesError, solo, lift, onImport }: Props
               </button>
             ))}
         </div>
+        )}
 
         {waiting.map((carry) => (
           <div key={carry.id} className="carry">
@@ -242,7 +288,23 @@ export function DriverSetup({ places, placesError, solo, lift, onImport }: Props
           </div>
         ))}
 
-        {!day.jobs.length && !adding && <p className="empty">No jobs yet. Add them from screenshots of your job email, or type in the postcodes.</p>}
+        {!day.jobs.length && !adding && (
+          <div className="no-jobs">
+            <svg width="72" height="72" viewBox="0 0 100 100" aria-hidden="true">
+              <path d="M28 74 C28 52, 72 58, 72 30" fill="none" stroke="currentColor" strokeWidth="9" strokeLinecap="round" />
+              <circle cx="28" cy="74" r="9" fill="var(--bg)" stroke="currentColor" strokeWidth="6" />
+              <circle cx="72" cy="28" r="9" fill="#06c167" />
+            </svg>
+            <h2>No jobs yet</h2>
+            <p>Add them from screenshots of your job email, or type in the postcodes.</p>
+            <button type="button" className="btn dark wide" onClick={onImport}>
+              <Icon name="image" size={20} /> Add from screenshots
+            </button>
+            <button type="button" className="btn soft wide" onClick={() => setAdding(true)}>
+              <Icon name="plus" size={18} /> Type in postcodes
+            </button>
+          </div>
+        )}
 
         <ol className="jobs">
           {ordered.map((job, i) => {
@@ -254,6 +316,30 @@ export function DriverSetup({ places, placesError, solo, lift, onImport }: Props
               return (
                 <li key={job.id} className="job editing">
                   <JobForm withPay initial={job} saveLabel="Save job" onCancel={() => setEditing(null)} onSave={(j) => (saveJobs(ordered.map((x) => (x.id === j.id ? j : j.carryover ? { ...x, carryover: false } : x))), setEditing(null))} />
+                </li>
+              );
+            }
+            if (job.status && openDone !== job.id) {
+              return (
+                <li key={job.id} className={`done-line${job.status === 'failed' ? ' failed' : ''}`}>
+                  <button type="button" onClick={() => setOpenDone(job.id)} aria-label={`Job ${i + 1}${job.ref ? ` #${job.ref}` : ''}, ${job.status === 'done' ? 'done' : 'aborted'}. Open it`}>
+                    <i>
+                      <Icon name={job.status === 'failed' ? 'x' : 'check'} size={14} />
+                    </i>
+                    <span>
+                      <b>
+                        <span className="nw">{job.collect || '?'}</span> <span className="nw">→ {job.carryover ? job.deliver || 'home' : job.deliver || '?'}</span>
+                      </b>
+                      <small className="num">
+                        {job.status === 'done' ? 'Done' : 'Aborted'}
+                        {job.settledAt ? ` ${fmtTime(job.settledAt)}` : ''}
+                        {job.ref ? ` · #${job.ref}` : ''}
+                        {abortNote(job)}
+                        {job.status === 'failed' && job.vmoAt == null ? ' · VMO not in' : ''}
+                      </small>
+                    </span>
+                    <em className="num">{pay.waiting === 'carryover' ? 'When delivered' : money(pay.total)}</em>
+                  </button>
                 </li>
               );
             }
@@ -315,7 +401,7 @@ export function DriverSetup({ places, placesError, solo, lift, onImport }: Props
                   </div>
                   {job.status === 'failed' ? (
                     <button type="button" className="done-row failed" onClick={() => setStatus(job.id, undefined)} aria-label={`Job ${i + 1} is aborted. Tap to put it back to do`}>
-                      <Icon name="x" size={16} /> Aborted{job.failedPay != null ? ` · ${money(job.failedPay)} offered` : ''}
+                      <Icon name="x" size={16} /> Aborted · {money(pay.total)}{abortNote(job)}{job.vmoAt == null ? ' · VMO not in' : ''}
                       <em>Undo</em>
                     </button>
                   ) : (
@@ -344,31 +430,33 @@ export function DriverSetup({ places, placesError, solo, lift, onImport }: Props
           })}
         </ol>
 
+        {openDone && day.jobs.some((j) => j.id === openDone && j.status) && (
+          <button type="button" className="link" onClick={() => setOpenDone(null)}>
+            Close the finished job
+          </button>
+        )}
+
         {adding ? (
           <div className="job editing">
             <JobForm withPay saveLabel="Add job" onCancel={() => setAdding(false)} onSave={(j) => (saveJobs([...ordered.map((x) => (j.carryover ? { ...x, carryover: false } : x)), j]), setAdding(false))} />
           </div>
         ) : (
-          <button type="button" className="add" onClick={() => setAdding(true)}>
-            <Icon name="plus" size={16} /> Add a job by postcode
-          </button>
+          day.jobs.length > 0 && (
+            <button type="button" className="add" onClick={() => setAdding(true)}>
+              <Icon name="plus" size={16} /> Add a job by postcode
+            </button>
+          )
         )}
-        <p className="fine">
-          <AboutButton />
-        </p>
       </div>
 
       <RemoveJobDialog job={removing?.job ?? null} name={removing?.name ?? ''} onClose={() => setRemoving(null)} />
 
-      <div className="bar">
-        <button type="button" className="btn soft" onClick={onImport}>
-          <Icon name="image" size={18} /> Screenshots
-        </button>
-        <button type="button" className="btn green grow" disabled={!!gaps} onClick={() => setView('result')}>
-          See route
-        </button>
-        {gaps && day.jobs.length > 0 && <p className="bar-hint">{gaps}</p>}
-      </div>
+      {day.jobs.length > 0 &&
+        (allDone ? (
+          <ActionBar onImport={onImport} goLabel="Go home" goIcon="home" goDisabled={!home || !progress.from} onGo={goHome} />
+        ) : (
+          <ActionBar onImport={onImport} goLabel="See route" onGo={() => setView('result')} goDisabled={!!gaps} hint={gaps} />
+        ))}
     </>
   );
 }

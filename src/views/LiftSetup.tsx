@@ -3,7 +3,6 @@ import { Icon, JobForm, StartField, Toggle, DayAndTime } from '../components/bit
 import { liftGaps, type Places } from '../hooks';
 import type { Job, TeamDriver } from '../lib/types';
 import { DRIVER_COLOURS, uid, useStore } from '../store';
-import { AboutButton } from '../components/About';
 
 type Props = {
   places: Places;
@@ -127,9 +126,6 @@ export function LiftSetup({ places, placesError, onImport }: Props) {
             </Toggle>
           </div>
         )}
-        <p className="fine">
-          <AboutButton />
-        </p>
 
       </div>
 

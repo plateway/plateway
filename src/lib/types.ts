@@ -30,8 +30,12 @@ export type Job = {
   roadMiles?: number;
   /** Miles the driver typed in, which win over the other two. */
   paidMiles?: number;
-  /** What was offered for a failed job. */
+  /** The bonus offered on top of the move for an aborted (failed) job. */
   failedPay?: number;
+  /** On an aborted job: when its VMO was submitted. Without one it is paid a week later. */
+  vmoAt?: number;
+  /** On an aborted job: the abort job number, either the job's own number or a new one the office gives. */
+  abortRef?: string;
   /** Any other amount, added to the pay. */
   extraPay?: number;
   /** On a delivery added for an earlier carryover: that carryover's id. */

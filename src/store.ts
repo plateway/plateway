@@ -46,7 +46,9 @@ export type LiftDay = {
 };
 
 export type Role = 'driver' | 'lift';
-export type View = 'setup' | 'result' | 'history';
+export type View = 'setup' | 'result' | 'history' | 'pay' | 'expenses' | 'settings';
+/** Where Screenshots and See route sit on the Plan screen: a strip above the tab bar, floating in the corner, or floating and shrinking while the list scrolls. */
+export type ActionLayout = 'strip' | 'float' | 'shrink';
 
 type State = {
   role: Role;
@@ -61,6 +63,8 @@ type State = {
   /** Moving bus, train and car icons while a day is worked out. Off shows the words only. */
   searchIcons: boolean;
   setSearchIcons: (on: boolean) => void;
+  actionLayout: ActionLayout;
+  setActionLayout: (layout: ActionLayout) => void;
   chooseRole: (role: Role) => void;
   switchRole: () => void;
   setView: (view: View) => void;
@@ -104,7 +108,7 @@ function mergeJobs(existing: Job[], incoming: Job[]): Job[] {
   for (const job of incoming) {
     const at = job.ref ? out.findIndex((j) => j.ref === job.ref) : -1;
     // Reading a sheet again must not wipe what the driver has since recorded about the job.
-    if (at >= 0) out[at] = { ...out[at], ...job, id: out[at].id, status: out[at].status, failedPay: out[at].failedPay, paidMiles: out[at].paidMiles, extraPay: out[at].extraPay, roadMiles: out[at].roadMiles };
+    if (at >= 0) out[at] = { ...out[at], ...job, id: out[at].id, status: out[at].status, failedPay: out[at].failedPay, vmoAt: out[at].vmoAt, abortRef: out[at].abortRef, paidMiles: out[at].paidMiles, extraPay: out[at].extraPay, roadMiles: out[at].roadMiles };
     else out.push(job);
   }
   return out;
@@ -137,6 +141,8 @@ export const useStore = create<State>()(
       setView: (view) => set({ view }),
       searchIcons: true,
       setSearchIcons: (on) => set({ searchIcons: on }),
+      actionLayout: 'strip',
+      setActionLayout: (actionLayout) => set({ actionLayout }),
       setDriver: (patch) => set((s) => ({ driver: { ...s.driver, ...patch } })),
       setLift: (patch) => set((s) => ({ lift: { ...s.lift, ...patch } })),
       setNavApp: (navApp) => set({ navApp }),
@@ -204,7 +210,7 @@ export const useStore = create<State>()(
         if (version < 2 && s.rates && s.rates.perMileAfter === 0.1) s.rates = { ...s.rates, perMileAfter: 0.2 };
         return s as State;
       },
-      partialize: (s) => ({ role: s.role, chosen: s.chosen, driver: s.driver, lift: s.lift, handoverMin: s.handoverMin, navApp: s.navApp, rates: s.rates, searchIcons: s.searchIcons }),
+      partialize: (s) => ({ role: s.role, chosen: s.chosen, driver: s.driver, lift: s.lift, handoverMin: s.handoverMin, navApp: s.navApp, rates: s.rates, searchIcons: s.searchIcons, actionLayout: s.actionLayout }),
     },
   ),
 );

@@ -13,7 +13,7 @@ export type Rates = {
   perMileAfter: number;
   /** Pounds added when the job is an inspection. */
   inspection: number;
-  /** The usual range offered for a failed job. The driver types the actual figure. */
+  /** The usual bonus offered on top of the move for an aborted job. The driver types the actual figure. */
   failedMin: number;
   failedMax: number;
 };
@@ -27,7 +27,7 @@ export type Pay = {
   total: number;
   lines: PayLine[];
   /** Set when the figure is not final, with the reason. */
-  waiting?: 'carryover' | 'failed-amount' | 'miles';
+  waiting?: 'carryover' | 'miles';
 };
 
 const pence = (n: number) => Math.round(n * 100) / 100;
@@ -37,15 +37,24 @@ export function paidMiles(job: Job): number | null {
   return job.paidMiles ?? job.sheetMiles ?? job.roadMiles ?? null;
 }
 
+/** What a job line says about an aborted job's abort number: nothing when it matches the job number, the new number when it differs, and a nudge when it is missing. */
+export function abortNote(job: Job): string {
+  if (job.status !== 'failed') return '';
+  const code = job.abortRef?.trim();
+  if (!code) return ' · abort no. missing';
+  return code === job.ref ? '' : ` · abort #${code}`;
+}
+
 /** Pays a job at the rate it was settled at, or at the current rate if it is still to do. */
 export function payFor(job: Job, current: Rates): Pay {
   const rates = job.rates ?? current;
   const extra: PayLine[] = job.extraPay ? [{ label: 'Other', amount: job.extraPay }] : [];
   const finish = (lines: PayLine[], waiting?: Pay['waiting']): Pay => ({ lines, total: pence(lines.reduce((s, l) => s + l.amount, 0)), waiting });
 
+  // An aborted job pays the move and any bonus offered, but never the inspection or miles.
   if (job.status === 'failed') {
-    if (job.failedPay == null) return finish(extra, 'failed-amount');
-    return finish([{ label: 'Failed job', amount: job.failedPay }, ...extra]);
+    const bonus: PayLine[] = job.failedPay ? [{ label: 'Bonus', amount: job.failedPay }] : [];
+    return finish([{ label: 'Move', amount: rates.perMove }, ...bonus, ...extra]);
   }
   // A carryover is paid when the car is delivered, not on the day it goes home.
   if (job.carryover) return finish(extra, 'carryover');
@@ -99,6 +108,20 @@ export function closedAt(job: Job): number {
   const evening = job.date ? londonToEpoch(job.date, '18:00') : Date.now();
   if (job.status && job.settledAt && (!job.date || todayLondon(job.settledAt) >= job.date)) return job.settledAt;
   return evening;
+}
+
+/**
+ * The pay week (its Thursday cut-off) a job is paid in. An aborted job needs its
+ * VMO in by the cut-off to be paid with the rest; without it, it is paid a week later.
+ */
+export function payWeekOf(job: Job): string {
+  const closed = closedAt(job);
+  const normal = payCutoff(closed);
+  if (job.status !== 'failed') return normal;
+  const late = addDays(normal, 7);
+  if (job.vmoAt == null) return late;
+  const withVmo = payCutoff(Math.max(closed, job.vmoAt));
+  return withVmo < late ? withVmo : late;
 }
 
 export type Totals = {

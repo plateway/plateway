@@ -4,7 +4,7 @@ import { chargedPrices, describeExpense, expenseFor, pounds2, readPrice, rideKey
 import type { DayProgress, PlanState } from '../hooks';
 import { busCap, fareText, TRAIN_PER_MILE } from '../lib/fares';
 import { money, payFor, totals } from '../lib/pay';
-import { fmtDur, fmtMiles, fmtTime, MIN, todayLondon } from '../lib/time';
+import { fmtDate as fmtDateShort, fmtDur, fmtMiles, fmtTime, MIN, todayLondon } from '../lib/time';
 import type { DriverPlan, Job, Leg, Place, TransitPart } from '../lib/types';
 import { TRANSIT_COLOUR } from '../mapData';
 import { useStore, type DayExpenses } from '../store';
@@ -65,8 +65,8 @@ type TicketProps = {
 };
 
 /** A trip's expense request, laid out like the expenses form so each field can be copied and pasted. */
-function ExpenseBox({ req, id, typed, setTyped, ticket }: { req: ExpenseRequest; id: string; typed: string[]; setTyped: (i: number, v: string) => void; ticket: TicketProps }) {
-  const [open, setOpen] = useState(false);
+function ExpenseBox({ req, id, typed, setTyped, ticket, startOpen = false }: { req: ExpenseRequest; id: string; typed: string[]; setTyped: (i: number, v: string) => void; ticket: TicketProps; startOpen?: boolean }) {
+  const [open, setOpen] = useState(startOpen);
   const prices = typed.map(readPrice);
   const local = req.lines.some((l) => l.local);
   const use: TicketUse | undefined = ticket.on && local ? { label: ticket.label, claims: ticket.claims, price: readPrice(ticket.price) } : undefined;
@@ -469,6 +469,76 @@ export function DriverResult({ state, jobs, progress, home, selected, onSelect }
         {plan.mode === 'solo' && ' Driving lines follow the road. A dashed line is a train or bus whose exact path is not published, drawn straight between stops.'}
         {plan.mode === 'solo' && plan.fare && ` Fares are estimates. ${capNote} Trains are a rough guide of ${Math.round(TRAIN_PER_MILE.low * 100)}p to ${Math.round(TRAIN_PER_MILE.high * 100)}p a mile, not real ticket prices. Check the price before you travel.`}
       </p>
+    </div>
+  );
+}
+
+/** Every expense request for the day's bus, train and metro trips, in one place to copy into the expenses app. */
+export function Expenses({ state, jobs, progress }: { state: PlanState<DriverPlan>; jobs: Job[]; progress: DayProgress }) {
+  const day = useStore((s) => s.driver.date);
+  const mode = useStore((s) => s.driver.mode);
+  const stored = useStore((s) => s.driver.expenses);
+  const setDriver = useStore((s) => s.setDriver);
+  const setView = useStore((s) => s.setView);
+  const exp: DayExpenses = stored?.date === day ? stored : { date: day, dayTicket: false, ticketPrice: '', prices: {} };
+  const saveExp = (patch: Partial<DayExpenses>) => setDriver({ expenses: { ...exp, ...patch } });
+  const plan = progress.remaining.length ? state.plan : undefined;
+  const reqs = plan ? plan.legs.map((_, i) => expenseFor(plan.legs, i, jobs)) : [];
+  const shown = reqs.map((r, i) => ({ r, i })).filter((x): x is { r: ExpenseRequest; i: number } => !!x.r);
+  const firstLocal = reqs.findIndex((r) => r?.lines.some((l) => l.local));
+  const label = ticketLabel(reqs);
+
+  if (!plan) {
+    return (
+      <div className="pad">
+        <div className="empty-block">
+          <p className="empty">
+            {state.status === 'loading' ? 'Working out your trips…' : progress.finished.length && !progress.remaining.length ? 'All jobs are done, so there are no trips left to claim for today.' : 'No trips to claim yet. Add your jobs on the Plan screen, and the expense request for each bus, train or metro trip shows here.'}
+          </p>
+          <button type="button" className="btn dark" onClick={() => setView('setup')}>
+            Go to Plan
+          </button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="pad">
+      <p className="muted exp-intro">
+        {fmtDateShort(day)} · {shown.length ? `${shown.length} ${shown.length === 1 ? 'trip' : 'trips'} to claim. Type each ticket price, then copy the request into your expenses app.` : mode === 'lift' ? 'With a lift there are no fares to claim. Switch the Plan to Solo to see bus and train trips.' : 'No bus, train or metro trips in this plan.'}
+      </p>
+      <ul className="exp-list">
+        {shown.map(({ r: req, i }) => {
+          const leg = plan.legs[i];
+          const keys = req.lines.map((l) => rideKey(req, l));
+          return (
+            <li key={leg.id}>
+              <div className="exp-head">
+                <b>{req.title.match(/^\d+$/) ? `#${req.title}` : req.title}</b>
+                <span>
+                  {where(leg.from)} → {where(leg.to)} · {fmtTime(leg.start)}
+                </span>
+              </div>
+              <ExpenseBox
+                startOpen
+                req={req}
+                id={`all-${leg.id}`}
+                typed={req.lines.map((l, k) => exp.prices[keys[k]] ?? (l.price != null ? l.price.toFixed(2) : ''))}
+                setTyped={(k, v) => saveExp({ prices: { ...exp.prices, [keys[k]]: v } })}
+                ticket={{
+                  label,
+                  on: exp.dayTicket,
+                  setOn: (on) => saveExp({ dayTicket: on }),
+                  price: exp.ticketPrice,
+                  setPrice: (v) => saveExp({ ticketPrice: v }),
+                  claims: i === firstLocal,
+                  claimedOn: firstLocal >= 0 ? where(plan.legs[firstLocal].to) : undefined,
+                }}
+              />
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

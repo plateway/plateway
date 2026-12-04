@@ -1,16 +1,32 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon, Segmented, toast, Toggle } from '../components/bits';
-import { closedAt, DEFAULT_RATES, money, paidMiles, payCutoff, payday, PAY_WEEK, payFor, totals, type Rates } from '../lib/pay';
+import { abortNote, closedAt, DEFAULT_RATES, money, paidMiles, payCutoff, payday, PAY_WEEK, payFor, payWeekOf, totals, type Rates } from '../lib/pay';
 import { addDays, fmtDate, londonToEpoch, todayLondon } from '../lib/time';
 import type { Job } from '../lib/types';
 import { makeBackup, readBackup, useStore } from '../store';
-import { AboutButton } from '../components/About';
 
 type Status = 'todo' | 'done' | 'failed';
-const STATUS_LABEL: Record<Status, string> = { todo: 'To do', done: 'Done', failed: 'Failed' };
+const STATUS_LABEL: Record<Status, string> = { todo: 'To do', done: 'Done', failed: 'Aborted' };
 const statusOf = (job: Job): Status => job.status ?? 'todo';
 
 /** A number box that keeps what is typed, and reports a number only when it is one. */
+/** The abort job number: the job's own number, or a new one the office gave. */
+export function AbortRefField({ value, jobRef, onChange }: { value: string; jobRef?: string; onChange: (v: string) => void }) {
+  const missing = value.trim() === '';
+  return (
+    <label className="mini">
+      <span>Abort job number</span>
+      <input value={value} inputMode="numeric" autoComplete="off" placeholder={jobRef || 'e.g. 12345678'} onChange={(e) => onChange(e.target.value)} aria-invalid={missing} />
+      <em className={missing ? 'bad' : ''}>{missing ? 'Fill this in: the same job number, or the new one you were given.' : value.trim() === jobRef ? 'Same as the job number. Change it if you were given a new one.' : 'A new number for the abort.'}</em>
+      {jobRef && value.trim() !== jobRef && (
+        <button type="button" className="link" onClick={() => onChange(jobRef)}>
+          Use the job number, #{jobRef}
+        </button>
+      )}
+    </label>
+  );
+}
+
 function NumField({ label, value, onChange, placeholder, hint }: { label: string; value: number | undefined; onChange: (v: number | undefined) => void; placeholder?: string; hint?: string }) {
   const [text, setText] = useState(value != null ? String(value) : '');
   const bad = text.trim() !== '' && !Number.isFinite(Number(text));
@@ -33,7 +49,7 @@ function NumField({ label, value, onChange, placeholder, hint }: { label: string
   );
 }
 
-function RatesDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function RatesDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const rates = useStore((s) => s.rates);
   const setRates = useStore((s) => s.setRates);
   const ref = useRef<HTMLDialogElement>(null);
@@ -55,14 +71,14 @@ function RatesDialog({ open, onClose }: { open: boolean; onClose: () => void }) 
     <dialog ref={ref} className="sheet-dialog" onClose={onClose} onClick={(e) => e.target === ref.current && onClose()} aria-labelledby="rates-title">
       <div className="dialog-body" key={round}>
         <h2 id="rates-title">What a job pays</h2>
-        <p className="muted">Used for jobs still to do. Jobs already marked done or failed keep the rates they were paid at.</p>
+        <p className="muted">Used for jobs still to do. Jobs already marked done or aborted keep the rates they were paid at.</p>
         <div className="rates">
           <NumField label="Each move (£)" value={draft.perMove} onChange={(v) => set({ perMove: v ?? NaN })} />
           <NumField label="Miles covered by that" value={draft.includedMiles} onChange={(v) => set({ includedMiles: v ?? NaN })} />
           <NumField label="Each mile after (pence)" value={Math.round(draft.perMileAfter * 1000) / 10} onChange={(v) => set({ perMileAfter: v == null ? NaN : v / 100 })} />
           <NumField label="Inspection extra (£)" value={draft.inspection} onChange={(v) => set({ inspection: v ?? NaN })} />
         </div>
-        <p className="muted">A failed job has no fixed rate. You type in what you were offered, usually {money(rates.failedMin)} to {money(rates.failedMax)}.</p>
+        <p className="muted">An aborted job pays the move plus the bonus you type in, usually {money(rates.failedMin)} to {money(rates.failedMax)}. It doesn't pay the inspection or miles.</p>
         {!ok && <p className="hint bad">Fill in every rate with a number.</p>}
         <div className="dialog-actions">
           <button type="button" className="btn ghost" onClick={() => (setDraft(DEFAULT_RATES), setRound((r) => r + 1))}>
@@ -96,7 +112,14 @@ function JobEditor({ job }: { job: Job }) {
         options={(['todo', 'done', 'failed'] as Status[]).map((id) => ({ id, label: STATUS_LABEL[id] }))}
       />
       {status === 'failed' ? (
-        <NumField key="failed" label="What you were offered (£)" value={job.failedPay} placeholder={`${rates.failedMin} to ${rates.failedMax}`} onChange={(v) => updateJob(job.id, { failedPay: v })} hint={`Usually ${money(rates.failedMin)} to ${money(rates.failedMax)}`} />
+        <>
+          <NumField key="failed" label="Bonus offered (£)" value={job.failedPay} placeholder={`${rates.failedMin} to ${rates.failedMax}`} onChange={(v) => updateJob(job.id, { failedPay: v })} hint={`Usually ${money(rates.failedMin)} to ${money(rates.failedMax)}, on top of the move`} />
+          <AbortRefField value={job.abortRef ?? ''} jobRef={job.ref} onChange={(v) => updateJob(job.id, { abortRef: v.trim() || undefined })} />
+          <Toggle checked={job.vmoAt != null} onChange={(on) => updateJob(job.id, { vmoAt: on ? Date.now() : undefined })}>
+            VMO submitted
+          </Toggle>
+          <p className="hint">{job.vmoAt != null ? 'In by 12pm Thursday, it is paid the Tuesday after.' : 'Without the VMO, it is paid a week later.'}</p>
+        </>
       ) : (
         !job.carryover && (
           <>
@@ -110,7 +133,6 @@ function JobEditor({ job }: { job: Job }) {
       <NumField key="other" label="Other pay (£)" value={job.extraPay} placeholder="0" onChange={(v) => updateJob(job.id, { extraPay: v })} hint="Anything else added or taken off" />
       <div className="breakdown num">
         {pay.waiting === 'carryover' && <p>A carryover is paid when you deliver it, on the day you deliver it.</p>}
-        {pay.waiting === 'failed-amount' && <p>Add what you were offered for this failed job.</p>}
         {pay.waiting === 'miles' && <p>Miles are not known yet, so this is the move only.</p>}
         {pay.lines.map((l) => (
           <div key={l.label}>
@@ -118,6 +140,12 @@ function JobEditor({ job }: { job: Job }) {
             <span>{money(l.amount)}</span>
           </div>
         ))}
+        {status === 'failed' && job.inspection && (
+          <div className="soft-line">
+            <span>Inspection</span>
+            <span>Not paid when aborted</span>
+          </div>
+        )}
         <div className="sum-line">
           <span>This job</span>
           <span>{money(pay.total)}</span>
@@ -140,7 +168,7 @@ function JobEditor({ job }: { job: Job }) {
   );
 }
 
-function BackupBox() {
+export function BackupBox() {
   const restoreBackup = useStore((s) => s.restoreBackup);
   const count = useStore((s) => s.driver.jobs.length);
   const picker = useRef<HTMLInputElement>(null);
@@ -183,66 +211,68 @@ function BackupBox() {
   );
 }
 
+/** Moves between pay weeks: noon Thursday to noon Thursday, paid the Tuesday after. */
+function useWeek() {
+  const date = useStore((s) => s.driver.date);
+  return useState(() => payCutoff(date === todayLondon() ? Date.now() : londonToEpoch(date, '18:00')));
+}
+
+function WeekNav({ week, setWeek, onMove }: { week: string; setWeek: (w: string) => void; onMove?: () => void }) {
+  const thisWeek = payCutoff(Date.now());
+  const noon = PAY_WEEK.cutoffTime === '12:00' ? '12pm' : PAY_WEEK.cutoffTime;
+  return (
+    <div className="band-nav">
+      <button type="button" className="icon-btn small" aria-label="Earlier pay week" onClick={() => (setWeek(addDays(week, -7)), onMove?.())}>
+        <Icon name="back" size={16} />
+      </button>
+      <span>
+        {week === thisWeek ? 'This pay week' : `Paid ${fmtDate(payday(week))}`}
+        <small>
+          Jobs closed {fmtDate(addDays(week, -7))} {noon} to {fmtDate(week)} {noon}
+          {week === thisWeek ? `, paid ${fmtDate(payday(week))}` : ''}
+        </small>
+      </span>
+      <button type="button" className="icon-btn small flip" aria-label="Later pay week" onClick={() => (setWeek(addDays(week, 7)), onMove?.())}>
+        <Icon name="back" size={16} />
+      </button>
+    </div>
+  );
+}
+
+function NoJobsYet() {
+  const setView = useStore((s) => s.setView);
+  return (
+    <div className="empty-block">
+      <p className="empty">No jobs yet. Every job you plan is kept here, with what it pays.</p>
+      <button type="button" className="btn dark" onClick={() => setView('setup')}>
+        Plan a day
+      </button>
+    </div>
+  );
+}
+
+/** Every job, by pay week and day, each opening to mark it and fix its pay. */
 export function History() {
   const driver = useStore((s) => s.driver);
   const rates = useStore((s) => s.rates);
   const setDriver = useStore((s) => s.setDriver);
   const setView = useStore((s) => s.setView);
-  // Pay weeks run from noon Thursday to noon Thursday, and are paid the Tuesday after.
-  const [week, setWeek] = useState(() => payCutoff(driver.date === todayLondon() ? Date.now() : londonToEpoch(driver.date, '18:00')));
+  const [week, setWeek] = useWeek();
   const [open, setOpen] = useState<string | null>(null);
-  const [ratesOpen, setRatesOpen] = useState(false);
 
-  const prev = addDays(week, -7);
-  const inWeek = driver.jobs.filter((j) => payCutoff(closedAt(j)) === week);
+  const inWeek = driver.jobs.filter((j) => payWeekOf(j) === week);
   const t = totals(inWeek, rates);
-  const all = totals(driver.jobs, rates);
   const days = [...new Set(inWeek.map((j) => j.date as string))].sort();
-  const thisWeek = payCutoff(Date.now());
-  const noon = PAY_WEEK.cutoffTime === '12:00' ? '12pm' : PAY_WEEK.cutoffTime;
   const plan = (date: string) => (setDriver({ date }), setView('setup'));
 
   return (
     <div className="pad">
-      <div className="band">
-        <div className="band-nav">
-          <button type="button" className="icon-btn small" aria-label="Earlier pay week" onClick={() => (setWeek(addDays(week, -7)), setOpen(null))}>
-            <Icon name="back" size={16} />
-          </button>
-          <span>
-            {week === thisWeek ? 'This pay week' : `Paid ${fmtDate(payday(week))}`}
-            <small>
-              Jobs closed {fmtDate(prev)} {noon} to {fmtDate(week)} {noon}
-              {week === thisWeek ? `, paid ${fmtDate(payday(week))}` : ''}
-            </small>
-          </span>
-          <button type="button" className="icon-btn small flip" aria-label="Later pay week" onClick={() => (setWeek(addDays(week, 7)), setOpen(null))}>
-            <Icon name="back" size={16} />
-          </button>
-        </div>
-        <div className="band-main">
-          <div>
-            <small>Earned</small>
-            <b className="num">{money(t.earned)}</b>
-          </div>
-          <div>
-            <small>Still to do</small>
-            <b className="num dim">{money(t.toCome)}</b>
-          </div>
-        </div>
-        <p className="num">
-          {t.jobs === 0 ? 'No jobs in this pay week' : `${t.done} done · ${t.failed} failed · ${t.todo} to do · ${Math.round(t.miles)} miles done`}
-        </p>
+      <div className="band slim">
+        <WeekNav week={week} setWeek={setWeek} onMove={() => setOpen(null)} />
+        <p className="num">{t.jobs === 0 ? 'No jobs in this pay week' : `${t.done} done · ${t.failed} aborted · ${t.todo} to do · ${Math.round(t.miles)} miles done`}</p>
       </div>
 
-      {driver.jobs.length === 0 && (
-        <div className="empty-block">
-          <p className="empty">No jobs yet. Every job you plan is kept here, with what it pays.</p>
-          <button type="button" className="btn dark" onClick={() => setView('setup')}>
-            Plan a day
-          </button>
-        </div>
-      )}
+      {driver.jobs.length === 0 && <NoJobsYet />}
       {driver.jobs.length > 0 && inWeek.length === 0 && <p className="empty">Nothing closed in this pay week. Use the arrows to look at another week.</p>}
 
       {days.map((date) => {
@@ -277,12 +307,12 @@ export function History() {
                           {job.ref ? ` · #${job.ref}` : ''}
                           {miles != null ? ` · ${Math.round(miles * 10) / 10} mi` : ''}
                           {job.inspection ? ' · inspection' : ''}
+                          {abortNote(job)}
+                          {status === 'failed' && job.vmoAt == null ? ' · VMO not in' : ''}
                           {job.carryover ? ' · carryover' : ''}
                         </span>
                       </span>
-                      <span className={`hjob-pay num${pay.waiting === 'carryover' || pay.waiting === 'failed-amount' ? ' soft' : ''}`}>
-                        {pay.waiting === 'carryover' ? 'When delivered' : pay.waiting === 'failed-amount' ? 'Add amount' : money(pay.total)}
-                      </span>
+                      <span className={`hjob-pay num${pay.waiting === 'carryover' ? ' soft' : ''}`}>{pay.waiting === 'carryover' ? 'When delivered' : money(pay.total)}</span>
                       <span className={`chev${isOpen ? ' up' : ''}`} aria-hidden="true">
                         <Icon name="down" size={16} />
                       </span>
@@ -295,19 +325,86 @@ export function History() {
           </section>
         );
       })}
+    </div>
+  );
+}
+
+/** What the pay week comes to, day by day, and what is held back waiting on a VMO. */
+export function Pay() {
+  const driver = useStore((s) => s.driver);
+  const rates = useStore((s) => s.rates);
+  const setView = useStore((s) => s.setView);
+  const [week, setWeek] = useWeek();
+  const [ratesOpen, setRatesOpen] = useState(false);
+
+  const inWeek = driver.jobs.filter((j) => payWeekOf(j) === week);
+  const t = totals(inWeek, rates);
+  const all = totals(driver.jobs, rates);
+  const days = [...new Set(inWeek.map((j) => j.date as string))].sort();
+  // Aborted jobs closed in this week but paid a week later, because their VMO is not in.
+  const held = driver.jobs.filter((j) => j.status === 'failed' && j.vmoAt == null && payCutoff(closedAt(j)) === week);
+
+  return (
+    <div className="pad">
+      <div className="band">
+        <WeekNav week={week} setWeek={setWeek} />
+        <div className="band-main">
+          <div>
+            <small>Earned</small>
+            <b className="num">{money(t.earned)}</b>
+          </div>
+          <div>
+            <small>Still to do</small>
+            <b className="num dim">{money(t.toCome)}</b>
+          </div>
+        </div>
+        <p className="num">{t.jobs === 0 ? 'No jobs in this pay week' : `${t.done} done · ${t.failed} aborted · ${t.todo} to do · ${Math.round(t.miles)} miles done`}</p>
+      </div>
+
+      {driver.jobs.length === 0 && <NoJobsYet />}
+
+      {(days.length > 0 || held.length > 0) && (
+        <ul className="pay-days">
+          {days.map((date) => {
+            const jobs = inWeek.filter((j) => j.date === date);
+            const dt = totals(jobs, rates);
+            const parts = [dt.done && `${dt.done} done`, dt.failed && `${dt.failed} aborted`, dt.todo && `${dt.todo} to do`].filter(Boolean).join(' · ');
+            return (
+              <li key={date}>
+                <button type="button" onClick={() => setView('history')}>
+                  <span>
+                    {fmtDate(date)}
+                    <small>{parts}</small>
+                  </span>
+                  <b className={`num${dt.todo && !dt.done && !dt.failed ? ' soft' : ''}`}>{money(dt.earned + dt.toCome)}</b>
+                </button>
+              </li>
+            );
+          })}
+          {held.length > 0 && (
+            <li className="held">
+              <button type="button" onClick={() => setView('history')}>
+                <span>
+                  Waiting on a VMO
+                  <small>
+                    {held.length} aborted {held.length === 1 ? 'job' : 'jobs'} · paid {fmtDate(payday(addDays(week, 7)))}
+                  </small>
+                </span>
+                <b className="num">{money(totals(held, rates).earned)}</b>
+              </button>
+            </li>
+          )}
+        </ul>
+      )}
 
       <div className="rates-line">
         <p className="num">
-          {money(rates.perMove)} a move · {Math.round(rates.perMileAfter * 1000) / 10}p a mile over {rates.includedMiles} · {money(rates.inspection)} inspection
+          {money(rates.perMove)} a move · {Math.round(rates.perMileAfter * 1000) / 10}p a mile over {rates.includedMiles} · {money(rates.inspection)} inspection · aborted: move + bonus
         </p>
         <button type="button" className="chip-btn" onClick={() => setRatesOpen(true)}>
           Change rates
         </button>
       </div>
-      <BackupBox />
-      <p className="fine">
-        <AboutButton />
-      </p>
       {driver.jobs.length > 0 && (
         <p className="fine num">
           All time: {money(all.earned)} earned from {all.done + all.failed} jobs, {money(all.toCome)} still to do. These figures are worked out from the rates above, not taken from your payslip.
