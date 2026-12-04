@@ -259,6 +259,20 @@ Job3 12000003 TS15 9ZS NE37 3HT`;
     expect(sheet.jobs[0].inspection).toBeUndefined();
   });
 
+  it('does not take ordinary words for postcodes, and reads a 9 misread as Q', () => {
+    const text = `Driver Work and StartTimes for 07/12/2026
+Job1 12000011 "ON EVO" "ON EVO" TS21 1HT Example Hub NE12 9SQ 40.0
+Instructions: please call ahead *** CALL 1 HOUR PRIOR TO ARRIVAL*** - GOING IN BLIND***
+Job2 12000012 TS15QHZ NE12 9SQ`;
+    const real = new Set(['TS21 1HT', 'NE12 9SQ', 'TS15 9HZ', 'B1 1ND', 'G0 1NG']);
+    const sheet = parseJobSheets([pageFromText(text)]);
+    expect(sheet.jobs[0].stops.flatMap((st) => st.options)).not.toContain('B1 1ND');
+    expect(chooseStops(sheet.jobs[0], (pc) => real.has(pc))).toMatchObject({ collect: 'TS21 1HT', deliver: 'NE12 9SQ' });
+    expect(chooseStops(sheet.jobs[1], (pc) => real.has(pc))).toMatchObject({ collect: 'TS15 9HZ', deliver: 'NE12 9SQ' });
+    expect(postcodeOptions('TS15', 'QHZ')[0]).toBe('TS15 9HZ');
+    expect(postcodeOptions('TS15', 'QHZ')).toContain('TS15 0HZ');
+  });
+
   it('reads a single timed job with a registration, ignoring look-alike codes', () => {
     const text = `Driver Work and StartTimes for 18/11/2026
 16:00:00 12000004 AB12CDE VOLVO EX40 34 Example Drive Example Hub 35.0

@@ -250,6 +250,12 @@ test('plate driver sees what each job pays, keeps a history, and marks jobs done
   await row1.getByRole('button').first().click();
   await row1.getByRole('group', { name: 'What happened' }).getByRole('button', { name: 'Done' }).click();
   await expect(row1.locator('.hjob-pay')).toHaveText('£22.80');
+  // The time it was marked done decides the pay week, and can be put right. Marked before its day, it counts from 6pm on the day.
+  await expect(row1.getByLabel('Marked done at')).toHaveValue('18:00');
+  await expect(row1).toContainText('Done 18:00');
+  await expect(row1.getByText(/^Paid \w{3} \d+ \w{3}\./)).toBeVisible();
+  await row1.getByLabel('Marked done at').fill('17:30');
+  await expect(row1).toContainText('Done 17:30');
   // Typed miles win over the sheet; clearing them goes back to the sheet.
   await row1.getByLabel('Miles paid').fill('100');
   await expect(row1.locator('.sum-line')).toContainText('£28.00');
@@ -578,6 +584,9 @@ test('driver pastes email text', async ({ page }) => {
   await expect(dialog.locator('fieldset')).toHaveCount(2);
   await dialog.getByRole('button', { name: 'Add 2 jobs' }).click();
   await expect(page.locator('.jobs > li')).toHaveCount(2);
+  // "Lift from" on the sheet: a lift driver takes them to their jobs, so the day switches to a lift.
+  await expect(page.getByText('2 jobs added, planned with a lift from ALEX')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^With a lift/ })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('lift driver plans a run for three drivers', async ({ page, context }) => {
@@ -1114,4 +1123,23 @@ test('the map turns with a twist or right-drag, and a compass puts north back up
   await shot(page, '04-map-turned');
   await north.click();
   await expect(north).toHaveCount(0);
+});
+
+test('a job ticked done after 12pm Thursday joins the next pay week, and its time can be put right', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-03T15:20:00Z'));
+  await open(page);
+  await page.getByLabel('Start from').fill('TS1 1EG');
+  await addJob(page, page, 'TS17 0EY', 'NE37 3HT', '12000777');
+  await tab(page, 'History');
+  const row = page.locator('.hday li').filter({ hasText: '#12000777' });
+  await row.getByRole('button').first().click();
+  await row.getByRole('group', { name: 'What happened' }).getByRole('button', { name: 'Done' }).click();
+  await expect(row).toContainText('Done 15:20');
+  await expect(row.getByText('Paid Tue 15 Dec. After 12:00 on the cut-off Thursday, so it joins the next week.')).toBeVisible();
+  await shot(page, '53-history-done-time');
+  // Really done in the morning: put the time right and it moves to the earlier week.
+  await row.getByLabel('Marked done at').fill('11:40');
+  await expect(page.getByText('Moved to the week paid Tue 8 Dec')).toBeVisible();
+  await page.getByRole('button', { name: 'Earlier pay week' }).click();
+  await expect(row).toContainText('Done 11:40');
 });

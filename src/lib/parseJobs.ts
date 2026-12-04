@@ -64,15 +64,19 @@ const COLUMN_SLACK = 0.03;
 /** How far apart the two halves of a wrapped postcode may start, as a share of the page width. */
 const WRAP_SLACK = 0.03;
 const OUTWARD = /^[A-Z][A-Z0-9]{1,3}$/;
-const INWARD = /^[0-9OIlSBZ][A-Z01258]{2}$/;
+const INWARD = /^[0-9OIlSBZQ][A-Z01258]{2}$/;
 // Anything shaped roughly like a postcode, including ones a screenshot reader got slightly wrong ("WE6 1FL", "TS17 OEY").
-const POSTCODE_LIKE = /(?<![A-Za-z0-9])([A-Z][A-Z0-9]{1,3})[ \t]?([0-9OIlSBZ][A-Z01258]{2})(?![A-Za-z0-9])/g;
+const POSTCODE_LIKE = /(?<![A-Za-z0-9])([A-Z][A-Z0-9]{1,3})[ \t]?([0-9OIlSBZQ][A-Z01258]{2})(?![A-Za-z0-9])/g;
+// A real postcode always has digits. Words with none, like "BLIND" (B1 1ND) or "GOING" (G0 1NG), are ordinary words.
+const HAS_DIGIT = /\d/;
 
 const LOOKALIKES: Record<string, string[]> = {
   O: ['0'], '0': ['O'], I: ['1'], '1': ['I'], L: ['1'], S: ['5', '6'], '5': ['S'], '6': ['G', 'S'], G: ['6'],
   E: ['F'], F: ['E'], B: ['8'], '8': ['B'], Z: ['2'], '2': ['Z'], Q: ['0'], D: ['0'], U: ['V'], V: ['U'],
 };
 const TO_DIGIT: Record<string, string> = { O: '0', I: '1', L: '1', l: '1', S: '5', B: '8', Z: '2' };
+// The inward half always starts with a digit; a Q there is a misread 9 ("TS15 QHZ") or 0.
+const INWARD_FIRST: Record<string, string[]> = { Q: ['9', '0'] };
 const TO_LETTER: Record<string, string> = { '0': 'O', '1': 'I', '5': 'S', '8': 'B', '2': 'Z' };
 
 /**
@@ -80,7 +84,8 @@ const TO_LETTER: Record<string, string> = { '0': 'O', '1': 'I', '5': 'S', '8': '
  * being misread. The text as read comes first when it is a valid shape.
  */
 export function postcodeOptions(outward: string, inward: string): string[] {
-  const inFixed = (TO_DIGIT[inward[0]] ?? inward[0]) + (TO_LETTER[inward[1]] ?? inward[1]) + (TO_LETTER[inward[2]] ?? inward[2]);
+  const inRest = (TO_LETTER[inward[1]] ?? inward[1]) + (TO_LETTER[inward[2]] ?? inward[2]);
+  const inwards = (INWARD_FIRST[inward[0]] ?? [TO_DIGIT[inward[0]] ?? inward[0]]).map((d) => d + inRest);
   const outs: string[] = [outward];
   const swapAt = (base: string, from: number) => {
     const made: [string, number][] = [];
@@ -92,13 +97,14 @@ export function postcodeOptions(outward: string, inward: string): string[] {
   for (const [o, i] of singles) outs.push(...swapAt(o, i + 1).map(([x]) => x));
   const seen = new Set<string>();
   const out: string[] = [];
-  for (const o of outs) {
-    const pc = normPostcode(o + inFixed);
-    if (pc && !seen.has(pc)) {
-      seen.add(pc);
-      out.push(pc);
+  for (const inFixed of inwards)
+    for (const o of outs) {
+      const pc = normPostcode(o + inFixed);
+      if (pc && !seen.has(pc)) {
+        seen.add(pc);
+        out.push(pc);
+      }
     }
-  }
   return out.slice(0, 40);
 }
 
@@ -198,6 +204,7 @@ export function parseJobSheets(pages: SheetPage[]): ParsedSheet {
       return 'other';
     };
     for (const pc of segment.matchAll(POSTCODE_LIKE)) {
+      if (!HAS_DIGIT.test(pc[1] + pc[2])) continue;
       const options = postcodeOptions(pc[1], pc[2]);
       if (!options.length) continue;
       const at = from + (pc.index as number);
@@ -216,7 +223,7 @@ export function parseJobSheets(pages: SheetPage[]): ParsedSheet {
         w.x != null
           ? below.find((o) => o.x != null && Math.abs(o.x - (w.x as number)) <= WRAP_SLACK)
           : below.length === 1 ? below[0] : undefined;
-      if (!under || !INWARD.test(under.text)) continue;
+      if (!under || !INWARD.test(under.text) || !HAS_DIGIT.test(w.text + under.text)) continue;
       const options = postcodeOptions(w.text, under.text);
       if (options.length) found.push({ raw: w.text + under.text, options, column: columnOf(w), at: flat.starts[i] });
     }

@@ -118,7 +118,13 @@ export function App() {
       if (res.date) setLift({ date: res.date });
     } else {
       addDriverJobs(res.date ?? driver.date, res.jobs);
-      if (res.date) setDriver({ date: res.date });
+      // "Lift from" on the sheet means a lift driver takes them to each job, so the day is planned with a lift.
+      const liftFrom = res.jobs.find((j) => j.liftFrom)?.liftFrom;
+      setDriver({ ...(res.date ? { date: res.date } : {}), ...(liftFrom ? { mode: 'lift' as const } : {}) });
+      if (liftFrom) {
+        toast(`${res.jobs.length} job${res.jobs.length === 1 ? '' : 's'} added, planned with a lift from ${liftFrom}`);
+        return;
+      }
     }
     toast(`${res.jobs.length} job${res.jobs.length === 1 ? '' : 's'} added`);
   };

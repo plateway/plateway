@@ -155,7 +155,7 @@ export const useStore = create<State>()(
           const sameDay = s.driver.jobs.filter((j) => j.date === date);
           return { driver: { ...s.driver, jobs: [...others, ...mergeJobs(sameDay, jobs.map((j) => ({ ...j, date })))] } };
         }),
-      setStatus: (id, status) => set((s) => ({ driver: { ...s.driver, jobs: s.driver.jobs.map((j) => (j.id === id ? { ...j, status, settledAt: status ? Date.now() : undefined, rates: status ? (j.rates ?? s.rates) : undefined } : j)) } })),
+      setStatus: (id, status) => set((s) => ({ driver: { ...s.driver, jobs: s.driver.jobs.map((j) => (j.id === id ? { ...j, status, settledAt: status ? (j.status && j.settledAt ? j.settledAt : Date.now()) : undefined, rates: status ? (j.rates ?? s.rates) : undefined } : j)) } })),
       restoreBackup: (b) => set((s) => ({ driver: { ...s.driver, jobs: b.jobs }, rates: b.rates, lift: b.liftDrivers ? { ...s.lift, drivers: b.liftDrivers } : s.lift })),
       updateJob: (id, patch) => set((s) => ({ driver: { ...s.driver, jobs: s.driver.jobs.map((j) => (j.id === id ? { ...j, ...patch } : j)) } })),
       removeJob: (id) => {

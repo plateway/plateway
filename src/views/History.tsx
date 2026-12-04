@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon, Segmented, toast, Toggle } from '../components/bits';
 import { abortNote, closedAt, DEFAULT_RATES, money, paidMiles, payCutoff, payday, PAY_WEEK, payFor, payWeekOf, totals, type Rates } from '../lib/pay';
-import { addDays, fmtDate, londonToEpoch, todayLondon } from '../lib/time';
+import { addDays, fmtDate, fmtTime, londonToEpoch, todayLondon } from '../lib/time';
 import type { Job } from '../lib/types';
 import { makeBackup, readBackup, useStore } from '../store';
 
@@ -23,6 +23,33 @@ export function AbortRefField({ value, jobRef, onChange }: { value: string; jobR
           Use the job number, #{jobRef}
         </button>
       )}
+    </label>
+  );
+}
+
+/** When a job was marked done or aborted. That time decides its pay week, so it can be put right if it was ticked late. */
+function ClosedTimeField({ job }: { job: Job }) {
+  const updateJob = useStore((s) => s.updateJob);
+  const closed = closedAt(job);
+  const day = todayLondon(closed);
+  const week = payWeekOf(job);
+  const isCutoffDay = new Date(`${day}T12:00:00Z`).getUTCDay() === PAY_WEEK.cutoffDay;
+  const why = isCutoffDay ? (payCutoff(closed) === day ? `Before ${PAY_WEEK.cutoffTime} on the cut-off Thursday, so it counts this week.` : `After ${PAY_WEEK.cutoffTime} on the cut-off Thursday, so it joins the next week.`) : '';
+  return (
+    <label className="mini">
+      <span>{job.status === 'failed' ? 'Marked aborted at' : 'Marked done at'}{day !== job.date ? ` (${fmtDate(day)})` : ''}</span>
+      <input
+        type="time"
+        value={fmtTime(closed)}
+        onChange={(e) => {
+          if (!e.target.value) return;
+          const settledAt = londonToEpoch(day, e.target.value);
+          const next = payWeekOf({ ...job, settledAt });
+          updateJob(job.id, { settledAt });
+          if (next !== week) toast(`Moved to the week paid ${fmtDate(payday(next))}`);
+        }}
+      />
+      <em>{`Paid ${fmtDate(payday(week))}.${why ? ` ${why}` : ''}`}</em>
     </label>
   );
 }
@@ -111,6 +138,7 @@ function JobEditor({ job }: { job: Job }) {
         onChange={(s) => setStatus(job.id, s === 'todo' ? undefined : s)}
         options={(['todo', 'done', 'failed'] as Status[]).map((id) => ({ id, label: STATUS_LABEL[id] }))}
       />
+      {status !== 'todo' && <ClosedTimeField job={job} />}
       {status === 'failed' ? (
         <>
           <NumField key="failed" label="Bonus offered (£)" value={job.failedPay} placeholder={`${rates.failedMin} to ${rates.failedMax}`} onChange={(v) => updateJob(job.id, { failedPay: v })} hint={`Usually ${money(rates.failedMin)} to ${money(rates.failedMax)}, on top of the move`} />
@@ -304,6 +332,7 @@ export function History() {
                         </b>
                         <span className="num">
                           {STATUS_LABEL[status]}
+                          {status !== 'todo' ? ` ${todayLondon(closedAt(job)) !== job.date ? `${fmtDate(todayLondon(closedAt(job)))} ` : ''}${fmtTime(closedAt(job))}` : ''}
                           {job.ref ? ` · #${job.ref}` : ''}
                           {miles != null ? ` · ${Math.round(miles * 10) / 10} mi` : ''}
                           {job.inspection ? ' · inspection' : ''}
