@@ -61,6 +61,10 @@ const LIFT = /Lift\s*from\s*:?\s*([A-Za-z][A-Za-z .'&]{0,28}[A-Za-z])/i;
 const MEET_INSPECTOR = /Meet\s*Insp\w*\s*:?[ \t]*([^\s:-][^\n]*)/i;
 const MILES = /^\d{1,3}\.\d$/;
 const COLUMN_SLACK = 0.03;
+/** How far apart the two halves of a wrapped postcode may start, as a share of the page width. */
+const WRAP_SLACK = 0.03;
+const OUTWARD = /^[A-Z][A-Z0-9]{1,3}$/;
+const INWARD = /^[0-9OIlSBZ][A-Z01258]{2}$/;
 // Anything shaped roughly like a postcode, including ones a screenshot reader got slightly wrong ("WE6 1FL", "TS17 OEY").
 const POSTCODE_LIKE = /(?<![A-Za-z0-9])([A-Z][A-Z0-9]{1,3})[ \t]?([0-9OIlSBZ][A-Z01258]{2})(?![A-Za-z0-9])/g;
 
@@ -184,19 +188,40 @@ export function parseJobSheets(pages: SheetPage[]): ParsedSheet {
     }
     if (m[1] && !job.startTime) job.startTime = m[1].slice(0, 5);
 
+    const found: (StopGuess & { at: number })[] = [];
+    const columnOf = (word: Flat['words'][number]): StopGuess['column'] => {
+      const cols = columns[word.page];
+      if (!cols || word.x == null) return undefined;
+      if (cols.distance != null && word.x >= cols.distance - COLUMN_SLACK) return 'other';
+      if (word.x >= cols.deliver - COLUMN_SLACK) return 'deliver';
+      if (word.x >= cols.collect - COLUMN_SLACK) return 'collect';
+      return 'other';
+    };
     for (const pc of segment.matchAll(POSTCODE_LIKE)) {
       const options = postcodeOptions(pc[1], pc[2]);
       if (!options.length) continue;
-      const raw = pc[1] + pc[2];
-      const word = flat.words[wordAt(flat, from + (pc.index as number))];
-      const cols = columns[word.page];
-      let column: StopGuess['column'];
-      if (cols && word.x != null) {
-        if (cols.distance != null && word.x >= cols.distance - COLUMN_SLACK) column = 'other';
-        else if (word.x >= cols.deliver - COLUMN_SLACK) column = 'deliver';
-        else if (word.x >= cols.collect - COLUMN_SLACK) column = 'collect';
-        else column = 'other';
-      }
+      const at = from + (pc.index as number);
+      found.push({ raw: pc[1] + pc[2], options, column: columnOf(flat.words[wordAt(flat, at)]), at });
+    }
+    // A narrow column can wrap a postcode, putting "NE37" on the job's row and "3HT" under it.
+    const firstWord = wordAt(flat, from);
+    const lastWord = wordAt(flat, to - 1);
+    for (let i = firstWord; i <= lastWord; i++) {
+      const w = flat.words[i];
+      if (!OUTWARD.test(w.text)) continue;
+      const next = flat.words[i + 1];
+      if (next && next.page === w.page && next.line === w.line && INWARD.test(next.text)) continue;
+      const below = flat.words.slice(i + 1, lastWord + 1).filter((o) => o.page === w.page && o.line === w.line + 1);
+      const under =
+        w.x != null
+          ? below.find((o) => o.x != null && Math.abs(o.x - (w.x as number)) <= WRAP_SLACK)
+          : below.length === 1 ? below[0] : undefined;
+      if (!under || !INWARD.test(under.text)) continue;
+      const options = postcodeOptions(w.text, under.text);
+      if (options.length) found.push({ raw: w.text + under.text, options, column: columnOf(w), at: flat.starts[i] });
+    }
+    found.sort((x, y) => x.at - y.at);
+    for (const { raw, options, column } of found) {
       if (!job.stops.some((s) => s.raw === raw && s.column === column)) job.stops.push({ raw, options, column });
     }
 

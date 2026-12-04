@@ -315,6 +315,25 @@ NE37 3HT`;
     expect(chooseStops(sheet.jobs[1], (p) => real.has(p))).toEqual({ collect: 'TS17 0EY', deliver: 'NE37 3HT', reg: undefined });
   });
 
+  it('joins a delivery postcode wrapped onto the line below', () => {
+    // Word boxes as the screenshot reader returned them for a real sheet, with the details changed.
+    const box = (text: string, x0: number, y0: number) => ({ text, x0, y0, x1: x0 + 100, y1: y0 + 40 });
+    const page = pageFromBoxes(
+      [
+        box('Collection', 1188, 271), box('From', 1404, 273), box('Deliver', 1571, 271), box('To', 1724, 273), box('Distance', 1836, 271),
+        box('ZZ999', 129, 338),
+        box('Job1', 129, 629), box('12000013', 325, 629), box('TS5', 1189, 629), box('5QG', 1307, 629), box('NE37', 1571, 630),
+        box('3HT', 1570, 684),
+      ],
+      2400,
+    );
+    const sheet = parseJobSheets([page]);
+    expect(chooseStops(sheet.jobs[0], exists)).toMatchObject({ collect: 'TS5 5QG', deliver: 'NE37 3HT' });
+    // Pasted text can wrap the same way.
+    const pasted = parseJobSheets([pageFromText('Job1 12000014 TS5 5QG NE37\n3HT\nJob2 12000015 TS17 0EY NE37 3HT')]);
+    expect(chooseStops(pasted.jobs[0], exists)).toMatchObject({ collect: 'TS5 5QG', deliver: 'NE37 3HT' });
+  });
+
   it('rebuilds table rows from loose word boxes', () => {
     const page = pageFromBoxes(
       [
