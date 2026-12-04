@@ -64,9 +64,9 @@ const COLUMN_SLACK = 0.03;
 /** How far apart the two halves of a wrapped postcode may start, as a share of the page width. */
 const WRAP_SLACK = 0.03;
 const OUTWARD = /^[A-Z][A-Z0-9]{1,3}$/;
-const INWARD = /^[0-9OIlSBZQ][A-Z01258]{2}$/;
+const INWARD = /^[0-9OIlSBZQT][A-Z01258]{2}$/;
 // Anything shaped roughly like a postcode, including ones a screenshot reader got slightly wrong ("WE6 1FL", "TS17 OEY").
-const POSTCODE_LIKE = /(?<![A-Za-z0-9])([A-Z][A-Z0-9]{1,3})[ \t]?([0-9OIlSBZQ][A-Z01258]{2})(?![A-Za-z0-9])/g;
+const POSTCODE_LIKE = /(?<![A-Za-z0-9])([A-Z][A-Z0-9]{1,3})[ \t]?([0-9OIlSBZQT][A-Z01258]{2})(?![A-Za-z0-9])/g;
 // A real postcode always has digits. Words with none, like "BLIND" (B1 1ND) or "GOING" (G0 1NG), are ordinary words.
 const HAS_DIGIT = /\d/;
 
@@ -75,8 +75,8 @@ const LOOKALIKES: Record<string, string[]> = {
   E: ['F'], F: ['E'], B: ['8'], '8': ['B'], Z: ['2'], '2': ['Z'], Q: ['0'], D: ['0'], U: ['V'], V: ['U'],
 };
 const TO_DIGIT: Record<string, string> = { O: '0', I: '1', L: '1', l: '1', S: '5', B: '8', Z: '2' };
-// The inward half always starts with a digit; a Q there is a misread 9 ("TS15 QHZ") or 0.
-const INWARD_FIRST: Record<string, string[]> = { Q: ['9', '0'] };
+// The inward half always starts with a digit; a Q there is a misread 9 ("TS15 QHZ") or 0, and a T a misread 1 ("TS21 THT") or 7.
+const INWARD_FIRST: Record<string, string[]> = { Q: ['9', '0'], T: ['1', '7'] };
 const TO_LETTER: Record<string, string> = { '0': 'O', '1': 'I', '5': 'S', '8': 'B', '2': 'Z' };
 
 /**

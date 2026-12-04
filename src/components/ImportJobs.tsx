@@ -78,10 +78,12 @@ export function ImportJobs({ open, forWhom, showPay, onClose, onAdd }: Props) {
       }
       setProgress('Checking postcodes…');
       const found = await lookupPostcodes(allPostcodeOptions(parsed));
+      // With a lift, the runner drops the driver at the last collection and that car goes home with them.
+      const takeHome = !forWhom && parsed.jobs.length > 1 && parsed.jobs.some((j) => j.liftFrom) ? parsed.jobs.length - 1 : -1;
       setRows(
-        parsed.jobs.map((j) => {
+        parsed.jobs.map((j, i) => {
           const stops = chooseStops(j, (p) => !!found[p]);
-          return { key: uid(), include: true, ref: j.ref, collect: stops.collect, deliver: stops.deliver, carryover: false, inspection: !!j.inspection, sheetMiles: j.miles, reg: stops.reg, startTime: j.startTime, liftFrom: j.liftFrom };
+          return { key: uid(), include: true, ref: j.ref, collect: stops.collect, deliver: stops.deliver, carryover: i === takeHome, inspection: !!j.inspection, sheetMiles: j.miles, reg: stops.reg, startTime: j.startTime, liftFrom: j.liftFrom };
         }),
       );
       setSheet(parsed);
@@ -207,6 +209,7 @@ export function ImportJobs({ open, forWhom, showPay, onClose, onAdd }: Props) {
                     Carryover: the car goes home tonight
                   </Toggle>
                 )}
+                {r.include && r.carryover && !forWhom && i === rows.length - 1 && rows.some((x) => x.liftFrom) && <p className="hint">Ticked for you: with a lift, your last car goes home with you and is delivered the next day. Untick it if you deliver it today.</p>}
                 {r.include && showPay && (
                   <Toggle checked={r.inspection} onChange={(v) => patch(r.key, { inspection: v })}>
                     Inspection job

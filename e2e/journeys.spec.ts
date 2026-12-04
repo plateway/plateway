@@ -582,8 +582,15 @@ test('driver pastes email text', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Read jobs' }).click();
   await expect(dialog.getByRole('heading', { name: 'Check these jobs' })).toBeVisible();
   await expect(dialog.locator('fieldset')).toHaveCount(2);
+  // With a lift the runner drops them at the last collection, and that car goes home to be delivered the next day.
+  await expect(dialog.locator('fieldset').nth(0).getByLabel('Carryover: the car goes home tonight')).not.toBeChecked();
+  await expect(dialog.locator('fieldset').nth(1).getByLabel('Carryover: the car goes home tonight')).toBeChecked();
+  await expect(dialog.getByText(/Ticked for you: with a lift, your last car goes home with you/)).toBeVisible();
+  await fitsScreen(page, 'import, lift sheet');
+  await shot(page, '65-import-lift-carryover');
   await dialog.getByRole('button', { name: 'Add 2 jobs' }).click();
   await expect(page.locator('.jobs > li')).toHaveCount(2);
+  await expect(page.locator('.jobs > li').nth(1)).toContainText('Carryover');
   // "Lift from" on the sheet: a lift driver takes them to their jobs, so the day switches to a lift.
   await expect(page.getByText('2 jobs added, planned with a lift from ALEX')).toBeVisible();
   await expect(page.getByRole('button', { name: /^With a lift/ })).toHaveAttribute('aria-pressed', 'true');

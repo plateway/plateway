@@ -271,6 +271,7 @@ Job2 12000012 TS15QHZ NE12 9SQ`;
     expect(chooseStops(sheet.jobs[1], (pc) => real.has(pc))).toMatchObject({ collect: 'TS15 9HZ', deliver: 'NE12 9SQ' });
     expect(postcodeOptions('TS15', 'QHZ')[0]).toBe('TS15 9HZ');
     expect(postcodeOptions('TS15', 'QHZ')).toContain('TS15 0HZ');
+    expect(postcodeOptions('TS21', 'THT')[0]).toBe('TS21 1HT');
   });
 
   it('reads a single timed job with a registration, ignoring look-alike codes', () => {
