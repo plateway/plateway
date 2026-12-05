@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import './styles.css';
+import { keepUpToDate } from './update';
 
 // The splash is part of index.html so it shows at once. Keep it up long enough to be seen, then fade it.
 const splash = document.getElementById('splash');
@@ -16,6 +17,8 @@ setTimeout(
 
 // Ask the browser not to clear saved jobs and pay when space runs low.
 navigator.storage?.persist?.().catch(() => {});
+
+keepUpToDate();
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <StrictMode>

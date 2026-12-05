@@ -133,6 +133,7 @@ export function Settings({ places }: { places: Places }) {
             <Icon name="chev" size={16} />
           </button>
         </div>
+        <p className="hint">Version of {__BUILT__}. The app updates itself when you open it.</p>
       </section>
       <RatesDialog open={ratesOpen} onClose={() => setRatesOpen(false)} />
     </div>

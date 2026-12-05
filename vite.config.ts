@@ -2,7 +2,11 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+// Shown in Settings, so a driver can tell which version their phone is running.
+const built = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date());
+
 export default defineConfig({
+  define: { __BUILT__: JSON.stringify(built) },
   plugins: [
     react(),
     VitePWA({

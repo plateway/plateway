@@ -604,6 +604,8 @@ test('home is set in Settings, and each day starts and finishes there', async ({
   await tab(page, 'Settings');
   await page.getByLabel('Home postcode').fill('TS1 1EG');
   await expect(page.locator('.settings')).toContainText('Middlesbrough');
+  // The version line lets a driver tell which copy of the app their phone is running.
+  await expect(page.getByText(/^Version of \d{1,2} \w{3},? \d\d:\d\d\. The app updates itself when you open it\.$/)).toBeVisible();
   await fitsScreen(page, 'settings with home');
   await shot(page, '64-settings-home');
   await tab(page, 'Plan');
