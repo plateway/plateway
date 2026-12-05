@@ -399,6 +399,12 @@ describe('pay', () => {
     expect(payFor(j({ status: 'failed', failedPay: 25, inspection: true, sheetMiles: 120 }), DEFAULT_RATES).total).toBe(45);
   });
 
+  it('pays a failed job completed this time its bonus on top of everything else', () => {
+    expect(payFor(j({ status: 'done', failedJob: true, failedPay: 15, inspection: true, sheetMiles: 3 }), DEFAULT_RATES).total).toBe(43);
+    // The bonus only counts when the job is flagged as a failed job.
+    expect(payFor(j({ status: 'done', failedPay: 15, sheetMiles: 3 }), DEFAULT_RATES).total).toBe(20);
+  });
+
   it('does not pay a carryover until it is delivered', () => {
     expect(payFor(j({ carryover: true, sheetMiles: 221 }), DEFAULT_RATES)).toMatchObject({ total: 0, waiting: 'carryover' });
   });

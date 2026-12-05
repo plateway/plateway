@@ -59,6 +59,7 @@ export function payFor(job: Job, current: Rates): Pay {
   // A carryover is paid when the car is delivered, not on the day it goes home.
   if (job.carryover) return finish(extra, 'carryover');
 
+
   const lines: PayLine[] = [{ label: 'Move', amount: rates.perMove }];
   const miles = paidMiles(job);
   if (miles != null && miles > rates.includedMiles) {
@@ -66,6 +67,8 @@ export function payFor(job: Job, current: Rates): Pay {
     lines.push({ label: `${over} mi over ${rates.includedMiles}`, amount: pence(over * rates.perMileAfter) });
   }
   if (job.inspection) lines.push({ label: 'Inspection', amount: rates.inspection });
+  // A failed job that is completed this time pays its bonus on top.
+  if (job.failedJob && job.failedPay) lines.push({ label: 'Failed job bonus', amount: job.failedPay });
   return finish([...lines, ...extra], miles == null ? 'miles' : undefined);
 }
 

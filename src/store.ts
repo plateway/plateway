@@ -108,7 +108,7 @@ function mergeJobs(existing: Job[], incoming: Job[]): Job[] {
   for (const job of incoming) {
     const at = job.ref ? out.findIndex((j) => j.ref === job.ref) : -1;
     // Reading a sheet again must not wipe what the driver has since recorded about the job.
-    if (at >= 0) out[at] = { ...out[at], ...job, id: out[at].id, status: out[at].status, failedPay: out[at].failedPay, vmoAt: out[at].vmoAt, abortRef: out[at].abortRef, paidMiles: out[at].paidMiles, extraPay: out[at].extraPay, roadMiles: out[at].roadMiles };
+    if (at >= 0) out[at] = { ...out[at], ...job, id: out[at].id, status: out[at].status, failedPay: out[at].failedPay, failedJob: out[at].failedJob, vmoAt: out[at].vmoAt, abortRef: out[at].abortRef, paidMiles: out[at].paidMiles, extraPay: out[at].extraPay, roadMiles: out[at].roadMiles };
     else out.push(job);
   }
   return out;

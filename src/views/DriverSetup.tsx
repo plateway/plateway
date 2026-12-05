@@ -333,7 +333,7 @@ export function DriverSetup({ places, placesError, solo, lift, onImport }: Props
             }
             if (job.status && openDone !== job.id) {
               return (
-                <li key={job.id} className={`done-line${job.status === 'failed' ? ' failed' : ''}`}>
+                <li key={job.id} className={`done-line${job.status === 'failed' ? ' failed' : job.failedJob ? ' fj' : ''}`}>
                   <button type="button" onClick={() => setOpenDone(job.id)} aria-label={`Job ${i + 1}${job.ref ? ` #${job.ref}` : ''}, ${job.status === 'done' ? 'done' : 'aborted'}. Open it`}>
                     <i>
                       <Icon name={job.status === 'failed' ? 'x' : 'check'} size={14} />
@@ -346,6 +346,7 @@ export function DriverSetup({ places, placesError, solo, lift, onImport }: Props
                         {job.status === 'done' ? 'Done' : 'Aborted'}
                         {job.settledAt ? ` ${fmtTime(job.settledAt)}` : ''}
                         {job.ref ? ` · #${job.ref}` : ''}
+                        {job.status === 'done' && job.failedJob ? ' · failed job' : ''}
                         {abortNote(job)}
                         {job.status === 'failed' && job.vmoAt == null ? ' · VMO not in' : ''}
                       </small>
@@ -410,6 +411,7 @@ export function DriverSetup({ places, placesError, solo, lift, onImport }: Props
                     <button type="button" className={`tag toggle-tag${job.inspection ? ' good' : ''}`} aria-pressed={!!job.inspection} onClick={() => patch(job.id, { inspection: !job.inspection })}>
                       {job.inspection ? `Inspection +${money(rates.inspection)}` : 'Inspection?'}
                     </button>
+                    {job.failedJob && <span className="tag fj">Failed job{job.failedPay ? ` +${money(job.failedPay)}` : ''}</span>}
                   </div>
                   {job.status === 'failed' ? (
                     <button type="button" className="done-row failed" onClick={() => setStatus(job.id, undefined)} aria-label={`Job ${i + 1} is aborted. Tap to put it back to do`}>

@@ -1186,4 +1186,23 @@ test('a job ticked done after 12pm Thursday joins the next pay week, and its tim
   await expect(page.getByText('Moved to the week paid Tue 8 Dec')).toBeVisible();
   await page.getByRole('button', { name: 'Earlier pay week' }).click();
   await expect(row).toContainText('Done 11:40');
+  // A failed job completed this time: a bonus typed under Other pay moves to its own line, and the dot turns orange.
+  if (!(await row.getByLabel('Other pay (£)').isVisible())) await row.getByRole('button').first().click();
+  await row.getByLabel('Other pay (£)').fill('15');
+  await row.getByText('Failed job, completed this time').click();
+  await expect(page.getByText('Moved £15.00 from Other pay to the failed job bonus')).toBeVisible();
+  await expect(row.getByLabel('Failed job bonus (£)')).toHaveValue('15');
+  await expect(row.getByLabel('Other pay (£)')).toHaveValue('');
+  await expect(row.locator('.breakdown')).toContainText('Failed job bonus£15.00');
+  await expect(row).toContainText('· failed job');
+  await expect(row.locator('.st')).toHaveCSS('background-color', 'rgb(240, 124, 0)');
+  await fitsScreen(page, 'history, failed job');
+  await shot(page, '66-history-failed-job');
+  await tab(page, 'Plan');
+  const line = page.locator('.done-line.fj');
+  await expect(line).toContainText('· failed job');
+  await expect(line.locator('i')).toHaveCSS('background-color', 'rgb(240, 124, 0)');
+  await shot(page, '67-plan-failed-job');
+  await line.getByRole('button').click();
+  await expect(page.locator('.tag.fj')).toHaveText('Failed job +£15.00');
 });

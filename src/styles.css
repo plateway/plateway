@@ -13,6 +13,7 @@
   --green-s: #e6f9ef;
   --amber-s: #fff1dc;
   --amber-ink: #7a4300;
+  --orange: #f07c00;
   --red: #c21f1f;
   --red-s: #fdeceb;
   --r: 14px;
@@ -2126,6 +2127,19 @@ dialog::backdrop {
   background: var(--red);
 }
 
+/* A failed job completed this time. */
+.st.fj {
+  border-color: var(--orange);
+  background: var(--orange);
+}
+.st.todo.fj {
+  background: none;
+}
+.tag.fj {
+  background: var(--amber-s);
+  color: var(--amber-ink);
+}
+
 .hjob-main {
   flex: 1;
   min-width: 0;
@@ -3111,6 +3125,11 @@ dialog::backdrop {
   flex: none;
   background: var(--green-s);
   color: var(--green-ink);
+}
+
+.done-line.fj i {
+  background: var(--orange);
+  color: #fff;
 }
 
 .done-line.failed i {

@@ -27,6 +27,31 @@ export function AbortRefField({ value, jobRef, onChange }: { value: string; jobR
   );
 }
 
+/** A job that failed before and was completed this time. It is paid a bonus and shows orange. */
+function FailedJobField({ job }: { job: Job }) {
+  const rates = useStore((s) => s.rates);
+  const updateJob = useStore((s) => s.updateJob);
+  const turn = (on: boolean) => {
+    // A bonus already typed under Other pay moves across, so it is not paid twice.
+    if (on && job.failedPay == null && job.extraPay) {
+      updateJob(job.id, { failedJob: true, failedPay: job.extraPay, extraPay: undefined });
+      toast(`Moved ${money(job.extraPay)} from Other pay to the failed job bonus`);
+      return;
+    }
+    updateJob(job.id, { failedJob: on || undefined });
+  };
+  return (
+    <>
+      <Toggle checked={!!job.failedJob} onChange={turn}>
+        Failed job, completed this time
+      </Toggle>
+      {job.failedJob && (
+        <NumField key="fj" label="Failed job bonus (£)" value={job.failedPay} placeholder={`${rates.failedMin} to ${rates.failedMax}`} onChange={(v) => updateJob(job.id, { failedPay: v })} hint="On top of the move, miles and inspection" />
+      )}
+    </>
+  );
+}
+
 /** When a job was marked done or aborted. That time decides its pay week, so it can be put right if it was ticked late. */
 function ClosedTimeField({ job }: { job: Job }) {
   const updateJob = useStore((s) => s.updateJob);
@@ -56,6 +81,10 @@ function ClosedTimeField({ job }: { job: Job }) {
 
 function NumField({ label, value, onChange, placeholder, hint }: { label: string; value: number | undefined; onChange: (v: number | undefined) => void; placeholder?: string; hint?: string }) {
   const [text, setText] = useState(value != null ? String(value) : '');
+  // Follow a change made elsewhere, such as a bonus moved out of Other pay, but keep a half-typed "2." as it is.
+  useEffect(() => {
+    setText((t) => (Number(t.trim() || NaN) === value || (t.trim() === '' && value == null) ? t : value != null ? String(value) : ''));
+  }, [value]);
   const bad = text.trim() !== '' && !Number.isFinite(Number(text));
   return (
     <label className="mini">
@@ -155,6 +184,7 @@ function JobEditor({ job }: { job: Job }) {
             <Toggle checked={!!job.inspection} onChange={(inspection) => updateJob(job.id, { inspection })}>
               Inspection job (+{money(rates.inspection)})
             </Toggle>
+            <FailedJobField job={job} />
           </>
         )
       )}
@@ -324,7 +354,7 @@ export function History() {
                 return (
                   <li key={job.id} className={isOpen ? 'open' : ''}>
                     <button type="button" className="hjob" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : job.id)}>
-                      <i className={`st ${status}`} aria-hidden="true" />
+                      <i className={`st ${status}${job.failedJob && status !== 'failed' ? ' fj' : ''}`} aria-hidden="true" />
                       <span className="hjob-main">
                         <b>
                           <span className="nw">{job.collect || '?'}</span>{' '}
@@ -336,6 +366,7 @@ export function History() {
                           {job.ref ? ` · #${job.ref}` : ''}
                           {miles != null ? ` · ${Math.round(miles * 10) / 10} mi` : ''}
                           {job.inspection ? ' · inspection' : ''}
+                          {job.failedJob && status !== 'failed' ? ' · failed job' : ''}
                           {abortNote(job)}
                           {status === 'failed' && job.vmoAt == null ? ' · VMO not in' : ''}
                           {job.carryover ? ' · carryover' : ''}
