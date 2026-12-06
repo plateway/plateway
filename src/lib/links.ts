@@ -10,8 +10,11 @@ export const NAV_APPS: { id: NavApp; name: string }[] = [
 ];
 
 const spot = (p: Place) => `${p.lat.toFixed(6)},${p.lon.toFixed(6)}`;
-/** A postcode reads better in the other app's search box; coordinates are the fallback for GPS starts. */
-const named = (p: Place) => p.postcode || spot(p);
+/**
+ * A postcode reads better in the other app's search box. An exact address or pin goes as coordinates,
+ * so the app takes the driver to that door; coordinates are also the fallback for GPS starts.
+ */
+const named = (p: Place) => (p.label ? spot(p) : p.postcode || spot(p));
 
 /**
  * A link that opens turn-by-turn directions in another maps app.

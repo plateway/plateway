@@ -4,7 +4,8 @@ import { NAV_APPS, navLink, type TravelBy } from '../lib/links';
 import { nearestPostcode, normPostcode } from '../lib/postcodes';
 import type { Coords, Job, Place } from '../lib/types';
 import { uid, useStore, type StartPoint } from '../store';
-import type { Places } from '../hooks';
+import { usePlaces, type Places } from '../hooks';
+import { AddressField } from './AddressField';
 import { nowLondon } from '../lib/time';
 
 /* ---------- icons ---------- */
@@ -25,6 +26,12 @@ const paths: Record<string, ReactNode> = {
     </>
   ),
   nav: <path d="M20 4L4 11l7 2 2 7 7-16z" />,
+  pin: (
+    <>
+      <path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z" />
+      <circle cx="12" cy="9" r="2.5" />
+    </>
+  ),
   share: <path d="M12 15V4m0 0L8 8m4-4l4 4M5 13v6h14v-6" />,
   image: (
     <>
@@ -236,9 +243,13 @@ export function JobForm({ initial, onSave, onCancel, saveLabel, withPay }: { ini
   const [collect, setCollect] = useState(initial?.collect ?? '');
   const [deliver, setDeliver] = useState(initial?.deliver ?? '');
   const [ref, setRef] = useState(initial?.ref ?? '');
+  const [reg, setReg] = useState(initial?.reg ?? '');
   const [miles, setMiles] = useState(initial?.sheetMiles != null ? String(initial.sheetMiles) : '');
   const [carryover, setCarryover] = useState(initial?.carryover ?? false);
   const [inspection, setInspection] = useState(initial?.inspection ?? false);
+  const [collectAt, setCollectAt] = useState(initial?.collectAt);
+  const [deliverAt, setDeliverAt] = useState(initial?.deliverAt);
+  const { places } = usePlaces([collect, deliver]);
   const [error, setError] = useState('');
   const first = useRef<HTMLInputElement>(null);
   useEffect(() => first.current?.focus(), []);
@@ -252,7 +263,9 @@ export function JobForm({ initial, onSave, onCancel, saveLabel, withPay }: { ini
     if (d === null) return setError('Check the delivery postcode, or leave it empty for now.');
     const sheetMiles = miles.trim() ? Number(miles) : undefined;
     if (sheetMiles != null && !(sheetMiles >= 0 && sheetMiles < 1000)) return setError('Miles should be a number, like 74.');
-    onSave({ ...initial, id: initial?.id ?? uid(), ref: ref.trim(), collect: c, deliver: d ?? '', carryover, ...(withPay ? { sheetMiles, inspection } : {}) });
+    // An address added for a postcode that has since changed no longer applies.
+    const spots = { collectAt: collectAt?.postcode === c ? collectAt : undefined, deliverAt: d && deliverAt?.postcode === d ? deliverAt : undefined };
+    onSave({ ...initial, id: initial?.id ?? uid(), ref: ref.trim(), reg: reg.replace(/\s+/g, '').toUpperCase() || undefined, collect: c, deliver: d ?? '', carryover, ...spots, ...(withPay ? { sheetMiles, inspection } : {}) });
   };
 
   return (
@@ -267,18 +280,32 @@ export function JobForm({ initial, onSave, onCancel, saveLabel, withPay }: { ini
           <input value={deliver} onChange={(e) => setDeliver(e.target.value.toUpperCase())} placeholder={carryover ? 'Optional' : 'Postcode'} autoCapitalize="characters" spellCheck={false} />
         </label>
       </div>
-      <div className={withPay ? 'row2' : undefined}>
+      <div className="spots">
+        <div>
+          <span className="spot-of">Collection</span>
+          <AddressField stop="collection" postcode={collect} place={places[normPostcode(collect) ?? '']} value={collectAt} onChange={setCollectAt} />
+        </div>
+        <div>
+          <span className="spot-of">Delivery</span>
+          <AddressField stop="delivery" postcode={deliver} place={places[normPostcode(deliver) ?? '']} value={deliverAt} onChange={setDeliverAt} />
+        </div>
+      </div>
+      <div className="row2">
         <label>
           <span>Job number (optional)</span>
           <input value={ref} onChange={(e) => setRef(e.target.value)} inputMode="numeric" placeholder="12345678" />
         </label>
-        {withPay && (
-          <label>
-            <span>Miles on sheet (optional)</span>
-            <input value={miles} onChange={(e) => setMiles(e.target.value)} inputMode="decimal" placeholder="74" />
-          </label>
-        )}
+        <label>
+          <span>Reg (optional)</span>
+          <input value={reg} onChange={(e) => setReg(e.target.value.toUpperCase())} placeholder="AB12 CDE" autoCapitalize="characters" autoComplete="off" spellCheck={false} />
+        </label>
       </div>
+      {withPay && (
+        <label>
+          <span>Miles on sheet (optional)</span>
+          <input value={miles} onChange={(e) => setMiles(e.target.value)} inputMode="decimal" placeholder="74" />
+        </label>
+      )}
       <Toggle checked={carryover} onChange={setCarryover}>
         Carryover: the car goes home tonight
       </Toggle>

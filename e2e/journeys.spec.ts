@@ -539,7 +539,7 @@ test('driver adds jobs from three real screenshots', async ({ page }) => {
 
   const rows = dialog.locator('fieldset');
   await expect(rows).toHaveCount(4);
-  const read = await rows.evaluateAll((els) => els.map((el) => [...el.querySelectorAll('input:not([type=checkbox])')].map((i) => (i as HTMLInputElement).value)));
+  const read = await rows.evaluateAll((els) => els.map((el) => [...el.querySelectorAll('input:not([type=checkbox]):not([data-field=reg])')].map((i) => (i as HTMLInputElement).value)));
   // What the sheets say is kept beside the screenshots (expected.json), so no real job details live in the code.
   const expected = JSON.parse(readFileSync(`${dir}/expected.json`, 'utf8')) as { rows: string[][]; liftFrom?: string; datePassed?: boolean };
   expect(read).toEqual(expected.rows);
@@ -1205,4 +1205,49 @@ test('a job ticked done after 12pm Thursday joins the next pay week, and its tim
   await shot(page, '67-plan-failed-job');
   await line.getByRole('button').click();
   await expect(page.locator('.tag.fj')).toHaveText('Failed job +£15.00');
+});
+
+test('a job can have an exact address, picked from a list or pinned on the map, and a reg', async ({ page }) => {
+  await open(page);
+  await setDay(page);
+  await page.getByLabel('Start from').fill('TS1 1EG');
+  await page.getByRole('button', { name: ADD }).click();
+  await page.getByLabel('Collect from').fill('TS17 0EY');
+  await page.getByLabel('Deliver to').fill('SW1A 2AA');
+  await page.getByLabel('Job number (optional)').fill('12000888');
+  await page.getByLabel('Reg (optional)').fill('ab12 cde');
+  // The address is looked up near the postcode and picked from a list.
+  await page.getByRole('button', { name: 'Add the exact delivery address' }).click();
+  await page.getByLabel('Exact delivery address').fill('Downing');
+  const hit = page.locator('.spot-list > button').filter({ hasText: '10 Downing Street' }).first();
+  await expect(hit).toBeVisible({ timeout: 20_000 });
+  await fitsScreen(page, 'job form, address list');
+  await shot(page, '68-address-list');
+  await hit.click();
+  await expect(page.locator('.spot-set')).toContainText('10 Downing Street');
+  await expect(page.locator('.spot-set')).toContainText('Exact address. Directions go here.');
+  await shot(page, '69-address-picked');
+  await page.getByRole('button', { name: 'Add job', exact: true }).click();
+
+  const card = page.locator('.jobs > li').filter({ hasText: '#12000888' });
+  await expect(card).toContainText('AB12CDE');
+  await expect(card.locator('.job-spot')).toContainText('To 10 Downing Street');
+  await expect(card.getByText('Exact address', { exact: true })).toBeVisible();
+  await fitsScreen(page, 'job card with exact address');
+  await shot(page, '70-address-card');
+
+  // Or a pin on the map, for a gate or yard with no listed address.
+  await card.getByRole('button', { name: /^Edit/ }).click();
+  await page.getByRole('button', { name: 'Change the exact delivery address' }).click();
+  await page.getByRole('button', { name: 'Drop a pin on the map' }).click();
+  const pin = page.getByRole('dialog', { name: 'Where exactly?' });
+  await expect(pin.getByRole('button', { name: 'Use this spot' })).toBeEnabled({ timeout: 30_000 });
+  await pin.getByLabel('Name it (optional)').fill('Back gate');
+  await fitsScreen(page, 'pin dialog');
+  await shot(page, '71-address-pin');
+  await pin.getByRole('button', { name: 'Use this spot' }).click();
+  await expect(page.locator('.spot-set')).toContainText('Back gate');
+  await expect(page.locator('.spot-set')).toContainText('Pinned on the map');
+  await page.getByRole('button', { name: 'Save job' }).click();
+  await expect(card.locator('.job-spot')).toContainText('To Back gate');
 });

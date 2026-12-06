@@ -1,7 +1,17 @@
 export type LatLon = { lat: number; lon: number };
 
 /** A geocoded point. `postcode` is empty when the point came from GPS and no postcode was near. */
-export type Place = LatLon & { postcode: string; area?: string; country?: string };
+export type Place = LatLon & { postcode: string; area?: string; country?: string; label?: string };
+
+/** An exact address or pinned spot inside a postcode, so directions go to the door rather than the postcode's middle. */
+export type Spot = LatLon & {
+  /** What the driver picked or typed, like "Unit 4, Park Lane" or "Back gate". */
+  label: string;
+  /** The postcode it was added for. If the job's postcode changes, the spot no longer applies. */
+  postcode: string;
+  /** True when it was dropped on the map rather than picked from the address list. */
+  pinned?: boolean;
+};
 
 export type Job = {
   id: string;
@@ -12,6 +22,10 @@ export type Job = {
   deliver: string;
   /** The car goes home with the driver tonight and is delivered another day. */
   carryover: boolean;
+  /** The exact collection address, when added. */
+  collectAt?: Spot;
+  /** The exact delivery address, when added. */
+  deliverAt?: Spot;
   reg?: string;
   startTime?: string;
   liftFrom?: string;

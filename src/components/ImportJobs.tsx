@@ -107,7 +107,7 @@ export function ImportJobs({ open, forWhom, showPay, onClose, onAdd }: Props) {
 
   const add = () => {
     onAdd({
-      jobs: chosen.map((r) => ({ id: uid(), ref: r.ref.trim(), collect: normPostcode(r.collect) as string, deliver: normPostcode(r.deliver) ?? '', carryover: r.carryover, inspection: r.inspection, sheetMiles: r.sheetMiles, reg: r.reg, startTime: r.startTime, liftFrom: r.liftFrom })),
+      jobs: chosen.map((r) => ({ id: uid(), ref: r.ref.trim(), collect: normPostcode(r.collect) as string, deliver: normPostcode(r.deliver) ?? '', carryover: r.carryover, inspection: r.inspection, sheetMiles: r.sheetMiles, reg: r.reg?.replace(/\s+/g, '') || undefined, startTime: r.startTime, liftFrom: r.liftFrom })),
       date: useDate ? sheet?.date : undefined,
       callSign: sheet?.callSign,
       name: sheet?.driverName,
@@ -178,17 +178,22 @@ export function ImportJobs({ open, forWhom, showPay, onClose, onAdd }: Props) {
                     <input type="checkbox" checked={r.include} onChange={(e) => patch(r.key, { include: e.target.checked })} />
                     <span>
                       Job {i + 1}
-                      {r.reg ? ` · ${r.reg}` : ''}
                       {r.startTime ? ` · start ${r.startTime}` : ''}
                       {r.liftFrom ? ` · lift from ${r.liftFrom}` : ''}
                       {r.sheetMiles != null ? ` · ${r.sheetMiles} mi` : ''}
                     </span>
                   </label>
                 </legend>
+                <div className="stops ref-reg">
                 <label className="mini">
                   <span>Job number</span>
                   <input value={r.ref} onChange={(e) => patch(r.key, { ref: e.target.value })} inputMode="numeric" disabled={!r.include} />
                 </label>
+                <label className="mini">
+                  <span>Reg</span>
+                  <input data-field="reg" value={r.reg ?? ''} onChange={(e) => patch(r.key, { reg: e.target.value.toUpperCase() })} placeholder="Optional" autoCapitalize="characters" autoComplete="off" spellCheck={false} disabled={!r.include} />
+                </label>
+                </div>
                 <div className="stops">
                   <label className="mini">
                     <span>Collect from</span>

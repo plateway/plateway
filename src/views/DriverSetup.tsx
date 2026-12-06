@@ -1,3 +1,4 @@
+import { spotOf } from '../lib/spots';
 import { useEffect, useRef, useState } from 'react';
 import { Icon, JobForm, openNav, RouteThumb, StartField, toast, Toggle, DayAndTime } from '../components/bits';
 import { ActionBar } from '../components/ActionBar';
@@ -203,7 +204,7 @@ export function DriverSetup({ places, placesError, solo, lift, onImport }: Props
   const deliverToday = (carry: Job) => {
     // Yesterday's carryover is at home, so its delivery starts there.
     const from = homePc ?? normPostcode(day.start.postcode) ?? '';
-    const delivery: Job = { id: uid(), ref: carry.ref, collect: from, deliver: carry.deliver, carryover: false, reg: carry.reg, inspection: carry.inspection, sheetMiles: carry.sheetMiles, roadMiles: carry.roadMiles, paidMiles: carry.paidMiles, carriedFrom: carry.id };
+    const delivery: Job = { id: uid(), ref: carry.ref, collect: from, deliver: carry.deliver, deliverAt: carry.deliverAt, carryover: false, reg: carry.reg, inspection: carry.inspection, sheetMiles: carry.sheetMiles, roadMiles: carry.roadMiles, paidMiles: carry.paidMiles, carriedFrom: carry.id };
     saveJobs([...ordered, delivery]);
     updateJob(carry.id, { deliveredOn: day.date });
     // Without both ends it cannot be planned, so open it for the driver to finish.
@@ -371,6 +372,20 @@ export function DriverSetup({ places, placesError, solo, lift, onImport }: Props
                       <i>→</i> {job.carryover ? job.deliver || 'home' : job.deliver || 'deliver to?'}
                     </span>
                   </div>
+                  {(spotOf(job, 'collect') || spotOf(job, 'deliver')) && (
+                    <div className="job-spot">
+                      {spotOf(job, 'collect') && (
+                        <div>
+                          <i>From</i> {spotOf(job, 'collect')!.label}
+                        </div>
+                      )}
+                      {spotOf(job, 'deliver') && (
+                        <div>
+                          <i>To</i> {spotOf(job, 'deliver')!.label}
+                        </div>
+                      )}
+                    </div>
+                  )}
                   <div className="job-m num">
                     {job.status ? (
                       <>
@@ -411,6 +426,14 @@ export function DriverSetup({ places, placesError, solo, lift, onImport }: Props
                     <button type="button" className={`tag toggle-tag${job.inspection ? ' good' : ''}`} aria-pressed={!!job.inspection} onClick={() => patch(job.id, { inspection: !job.inspection })}>
                       {job.inspection ? `Inspection +${money(rates.inspection)}` : 'Inspection?'}
                     </button>
+                    {!job.status &&
+                      (spotOf(job, 'collect') || spotOf(job, 'deliver') ? (
+                        <span className="tag good">Exact address</span>
+                      ) : (
+                        <button type="button" className="tag add" onClick={() => setEditing(job.id)} aria-label={`Add the exact address for job ${i + 1}`}>
+                          + Exact address
+                        </button>
+                      ))}
                     {job.failedJob && <span className="tag fj">Failed job{job.failedPay ? ` +${money(job.failedPay)}` : ''}</span>}
                   </div>
                   {job.status === 'failed' ? (

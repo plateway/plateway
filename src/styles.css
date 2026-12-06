@@ -3328,3 +3328,182 @@ label.set-row {
   font-size: inherit;
   padding: 0;
 }
+
+/* ---------- exact address under a postcode ---------- */
+.spots {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.spots > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+/* Nothing to offer until the postcode is found. */
+.spots > div:not(:has(> :nth-child(2))) {
+  display: none;
+}
+.spots > div:has(> .spot-add) {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+}
+.spot-of {
+  font-size: 13px;
+  color: var(--ink3);
+  min-width: 64px;
+}
+.spot-add {
+  font-size: 14px;
+  padding: 4px 0;
+  text-align: left;
+}
+.spot-set {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: var(--green-s);
+  border-radius: 12px;
+  padding: 10px 12px;
+  color: var(--green-ink);
+}
+.spot-set > span {
+  flex: 1 1 160px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  color: var(--ink);
+}
+.spot-set b {
+  overflow-wrap: anywhere;
+}
+.spot-set small {
+  color: var(--ink2);
+  font-size: 12.5px;
+}
+.spot-find {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.spot-find .link {
+  align-self: flex-start;
+}
+.spot-list {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.spot-list > button {
+  text-align: left;
+  padding: 11px 12px;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+  font: inherit;
+  font-size: 15px;
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  overflow-wrap: anywhere;
+}
+.spot-list > :first-child {
+  border-top: 0;
+}
+.spot-list small {
+  color: var(--ink3);
+  font-size: 12.5px;
+}
+.spot-list > .spot-pin {
+  color: var(--blue-ink);
+  font-weight: 600;
+}
+.spot-none {
+  margin: 0;
+  padding: 11px 12px;
+  font-size: 14px;
+  color: var(--ink2);
+}
+.pin-map {
+  position: relative;
+  flex: 1;
+  min-height: 260px;
+  margin: 0 14px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #eef0ea;
+}
+.pin-canvas {
+  position: absolute;
+  inset: 0;
+}
+.pin-mark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -100%);
+  pointer-events: none;
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.3));
+}
+.pin-tip {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 10px;
+  margin: 0;
+  background: var(--bg);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 13px;
+  line-height: 1.4;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.12);
+  pointer-events: none;
+}
+.pin-ring {
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  border: 2px dashed rgb(39 110 241 / 0.55);
+  background: rgb(39 110 241 / 0.08);
+  pointer-events: none;
+}
+.pin-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px calc(14px + env(safe-area-inset-bottom));
+}
+.job-spot {
+  font-size: 13.5px;
+  color: var(--ink2);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.job-spot i {
+  font-style: normal;
+  color: var(--ink3);
+}
+.tag.add {
+  background: var(--bg);
+  border: 1px dashed #c9c9c4;
+}
+.stops.ref-reg {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+.spots > div:has(.spot-find) > .spot-of {
+  display: none;
+}
+.spot-set > .spot-acts {
+  display: flex;
+  gap: 14px;
+  flex: none;
+}
+.job-form .row2 {
+  align-items: end;
+}

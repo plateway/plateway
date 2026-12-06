@@ -1,3 +1,4 @@
+import { stopAt } from './spots';
 import { roadRoute, roadTable, type RoadLeg, type RoadTable } from './osrm';
 import { metresToMiles, MIN } from './time';
 import type { DriverLane, LaneJob, LaneSegment, LatLon, LiftPlan, LiftStop, Place, TeamDriver } from './types';
@@ -203,8 +204,8 @@ export async function planLift(input: LiftInput, services: LiftServices = live):
     return {
       driver,
       jobs: jobs.map((job) => {
-        const c = input.places[job.collect];
-        const d = job.carryover ? null : input.places[job.deliver];
+        const c = stopAt(job, 'collect', input.places);
+        const d = job.carryover ? null : stopAt(job, 'deliver', input.places);
         if (!c || (!job.carryover && !d)) throw new Error(`Job ${job.ref || job.collect} has a postcode that could not be found.`);
         return { job, c, d: d ?? null, ci: indexOf(c), di: d ? indexOf(d) : null };
       }),

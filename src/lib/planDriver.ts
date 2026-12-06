@@ -2,6 +2,7 @@ import { estimateFare, sumFares } from './fares';
 import { roadRoute, roadTable, type RoadLeg, type RoadTable } from './osrm';
 import { metresToMiles, MIN, todayLondon } from './time';
 import { transitTrip, type TransitTrip } from './transit';
+import { stopAt } from './spots';
 import type { DriverPlan, Job, LatLon, Leg, Place } from './types';
 
 export type DriverInput = {
@@ -118,8 +119,8 @@ export async function planDriver(input: DriverInput, services: DriverServices = 
   const handover = input.handoverMin * MIN;
 
   const jobs = input.jobs.map((job) => {
-    const c = input.places[job.collect];
-    const d = job.carryover ? home : input.places[job.deliver];
+    const c = stopAt(job, 'collect', input.places);
+    const d = job.carryover ? home : stopAt(job, 'deliver', input.places);
     if (!c || !d) throw new Error(`Job ${job.ref || job.collect} has a postcode that could not be found.`);
     return { job, c, d };
   });
@@ -212,7 +213,7 @@ export async function planDriver(input: DriverInput, services: DriverServices = 
   for (const leg of legs) {
     if (leg.kind !== 'job' || !leg.carryover) continue;
     const job = input.jobs.find((j) => j.id === leg.jobId);
-    const deliverAt = job?.deliver ? input.places[job.deliver] : null;
+    const deliverAt = job?.deliver ? stopAt(job, 'deliver', input.places) : null;
     if (!deliverAt) continue;
     try {
       const t = await services.roadTable([leg.from, deliverAt]);

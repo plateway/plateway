@@ -1,3 +1,4 @@
+import { stopAt } from './lib/spots';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { planDriver } from './lib/planDriver';
 import { planLift } from './lib/planLift';
@@ -141,7 +142,7 @@ export function dayProgress(day: DriverDay, places: Places): DayProgress {
   if (here) return { finished, remaining, from: here.place, fromJob: last ?? null, fromHere: true, leaveMs: Math.max(leave, here.at) };
   if (!last) return { finished, remaining, from: start, fromJob: null, fromHere: false, leaveMs: leave };
   // A failed job ends where it was to be collected; a done one where it was dropped off.
-  const from = last.status === 'failed' ? places[normPostcode(last.collect) ?? ''] : last.carryover ? home : places[normPostcode(last.deliver) ?? ''];
+  const from = last.status === 'failed' ? stopAt({ ...last, collect: normPostcode(last.collect) ?? '' }, 'collect', places) : last.carryover ? home : stopAt({ ...last, deliver: normPostcode(last.deliver) ?? '' }, 'deliver', places);
   // Marked done today: carry on from then. Planning another day: keep the leave time.
   const at = last.settledAt && todayLondon(last.settledAt) === day.date ? last.settledAt : leave;
   return { finished, remaining, from: from ?? start, fromJob: last, fromHere: false, leaveMs: Math.max(leave, at) };
@@ -155,7 +156,7 @@ export function useDriverPlan(day: DriverDay, places: Places, mode: 'solo' | 'li
   const offset = progress.finished.length;
   const key =
     ready && progress.remaining.length
-      ? JSON.stringify([mode, day.date, progress.leaveMs, progress.from, home, day.autoOrder, handoverMin, offset, progress.remaining.map((j) => [j.id, j.collect, j.deliver, j.carryover])])
+      ? JSON.stringify([mode, day.date, progress.leaveMs, progress.from, home, day.autoOrder, handoverMin, offset, progress.remaining.map((j) => [j.id, j.collect, j.deliver, j.carryover, j.collectAt, j.deliverAt])])
       : null;
   return useAsyncPlan<DriverPlan>(key, () =>
     planDriver({
@@ -188,7 +189,7 @@ export function useLiftPlan(day: LiftDay, places: Places, handoverMin: number, e
   const ready = enabled && !liftGaps(day, places);
   const start = resolveStart(day.start, places);
   const key = ready
-    ? JSON.stringify([day.date, day.leaveAt, start, day.returnToStart, day.keepJobOrder, handoverMin, day.drivers.map((d) => [d.id, !!d.ownWayHome, d.jobs.map((j) => [j.id, j.collect, j.deliver, j.carryover])])])
+    ? JSON.stringify([day.date, day.leaveAt, start, day.returnToStart, day.keepJobOrder, handoverMin, day.drivers.map((d) => [d.id, !!d.ownWayHome, d.jobs.map((j) => [j.id, j.collect, j.deliver, j.carryover, j.collectAt, j.deliverAt])])])
     : null;
   return useAsyncPlan<LiftPlan>(key, () =>
     planLift({

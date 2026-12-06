@@ -3,6 +3,7 @@ import { chargedPrices, describeExpense, expenseFor, fmtAmPm, readPrice, ticketL
 import { describe, expect, it } from 'vitest';
 import { busCap, estimateFare, fareText, sumFares } from './fares';
 import { navLink } from './links';
+import { stopAt } from './spots';
 import { readBackup } from './backup';
 import { abortNote, closedAt, DEFAULT_RATES, money, payCutoff, payday, payFor, payWeekOf, totals, weekStart } from './pay';
 import { isSketch } from '../mapData';
@@ -508,6 +509,24 @@ describe('map links', () => {
     expect(navLink('google', to, { by: 'transit' })).toContain('travelmode=transit');
     expect(navLink('waze', to)).toBe('https://waze.com/ul?ll=54.923578,-1.514865&navigate=yes');
     expect(navLink('apple', to)).toBe('https://maps.apple.com/?daddr=NE37+3HT&dirflg=d');
+  });
+
+  it('sends an exact address as coordinates, so the app goes to the door', () => {
+    const door: Place = { ...to, lat: 54.9251, lon: -1.5102, label: 'Unit 4, Park Lane' };
+    expect(navLink('google', door)).toContain('destination=54.925100%2C-1.510200');
+    expect(navLink('apple', door)).toContain('daddr=54.925100%2C-1.510200');
+  });
+});
+
+describe('exact addresses', () => {
+  const places = { 'NE37 3HT': { postcode: 'NE37 3HT', lat: 54.92, lon: -1.51, area: 'Sunderland' }, 'TS3 8AT': { postcode: 'TS3 8AT', lat: 54.56, lon: -1.2 } };
+  const job: Job = { id: 'a', ref: '', collect: 'TS3 8AT', deliver: 'NE37 3HT', carryover: false, deliverAt: { label: 'Unit 4', lat: 54.925, lon: -1.511, postcode: 'NE37 3HT' } };
+  it('plans to the exact address when one was added for the postcode', () => {
+    expect(stopAt(job, 'deliver', places)).toMatchObject({ postcode: 'NE37 3HT', lat: 54.925, lon: -1.511, label: 'Unit 4', area: 'Sunderland' });
+    expect(stopAt(job, 'collect', places)).toEqual(places['TS3 8AT']);
+  });
+  it('drops back to the postcode when the postcode was changed', () => {
+    expect(stopAt({ ...job, deliver: 'TS3 8AT' }, 'deliver', places)).toEqual(places['TS3 8AT']);
   });
 });
 
