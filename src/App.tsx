@@ -37,7 +37,8 @@ export function App() {
   );
   const { places, error: placesError } = usePlaces(postcodes);
 
-  const solo = useDriverPlan(driver, places, 'solo', handoverMin, chosen && role === 'driver');
+  const maxWalkMin = useStore((s) => s.maxWalkMin);
+  const solo = useDriverPlan(driver, places, 'solo', handoverMin, chosen && role === 'driver', maxWalkMin);
   const withLift = useDriverPlan(driver, places, 'lift', handoverMin, chosen && role === 'driver');
   const run = useLiftPlan(lift, places, handoverMin, chosen && role === 'lift');
   const dayPlan = driver.mode === 'solo' ? solo : withLift;

@@ -83,6 +83,9 @@ export type TransitPart = {
   coords: Coords;
 };
 
+/** One way to get between jobs by bus, train or on foot. Map lines are left off to keep saved plans small. */
+export type TripOption = { key: string; start: number; end: number; parts: TransitPart[] };
+
 export type LegKind = 'job' | 'lift' | 'transit' | 'unknown';
 
 export type Leg = {
@@ -102,6 +105,14 @@ export type Leg = {
   mins: number;
   coords: Coords;
   parts?: TransitPart[];
+  /** On a bus or train leg: every trip found, first to arrive first. The one in the plan has `key === choice`. */
+  options?: TripOption[];
+  /** The trip in the plan. */
+  choice?: string;
+  /** How long the same gap takes by road, for a taxi or a lift. */
+  driveMins?: number;
+  /** The longest walk to or from a stop that the search allowed, in minutes. */
+  walkMin?: number;
   /** What a public transport leg is likely to cost. */
   fare?: import('./fares').FareEstimate;
   /** On a carryover: road miles from collection to the real delivery address, which is what the job is paid on. */

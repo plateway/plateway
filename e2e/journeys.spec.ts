@@ -872,7 +872,14 @@ test('[fault] no public transport found: shown by road with a plain note', async
   await page.getByRole('button', { name: /^Solo/ }).click();
   await page.getByRole('button', { name: 'See route' }).click();
   await expect(page.getByText('No public transport was found for part of the day. That part is shown by road, so allow for a taxi or a lift.')).toBeVisible();
-  await expect(page.locator('.tl-gap').first()).toContainText('No public transport found to');
+  const gap = page.locator('.tl-gap').first();
+  await expect(gap).toContainText('No bus or train to TS3 8AT within a 45 min walk of a stop');
+  // Longer walks can be allowed from right there.
+  await gap.getByRole('button', { name: 'Try walks of up to 1 hr' }).click();
+  await expect(page.locator('.tl-gap').first()).toContainText('within a 1 hr walk of a stop', { timeout: 30_000 });
+  await page.getByRole('button', { name: 'Jobs', exact: true }).click();
+  await tab(page, 'Settings');
+  await expect(page.getByRole('group', { name: 'Longest walk to or from a stop' }).getByRole('button', { name: '1 hr' })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('[fault] postcode lookup down: says so', async ({ page }) => {
@@ -1319,4 +1326,64 @@ test('a job can carry tolls: spotted on the route, remembered at your price, and
   await expect(page.getByText('Tolls, claimed as expenses')).toBeVisible();
   await expect(page.locator('.sum-line').first()).toContainText('£20.00');
   await shot(page, '76-toll-history');
+});
+
+test('solo: every bus trip found is listed, and picking a later one moves the rest of the day', async ({ page }) => {
+  const phone = test.info().project.name === 'phone';
+  // Two buses an hour apart for every trip, so the list is the same on every run.
+  await page.route(/api\.transitous\.org/, (r) => {
+    const t = Date.parse(new URL(r.request().url()).searchParams.get('time')!);
+    const at = (m: number) => new Date(t + m * 60_000).toISOString();
+    const trip = (m: number, walk: number) => ({
+      startTime: at(m),
+      endTime: at(m + 30 + walk),
+      duration: (30 + walk) * 60,
+      legs: [
+        { mode: 'BUS', from: { name: 'Albert Road' }, to: { name: 'Park Lane' }, startTime: at(m), endTime: at(m + 30), routeShortName: '4' },
+        { mode: 'WALK', from: { name: 'Park Lane' }, to: { name: 'Gate' }, startTime: at(m + 30), endTime: at(m + 30 + walk) },
+      ],
+    });
+    return r.fulfill({ json: { itineraries: [trip(5, 10), trip(65, 10), trip(20, 40)], direct: [] } });
+  });
+  await open(page);
+  await fillDay(page);
+  await page.getByRole('button', { name: /^Solo/ }).click();
+  await page.getByRole('button', { name: 'See route' }).click();
+  if (phone) await page.getByRole('button', { name: 'Show the full plan' }).click();
+  const gap = page.locator('.tl-gap').first();
+  await expect(gap.locator('.pill').first()).toBeVisible({ timeout: 60_000 });
+  const jobStart = page.locator('.tl-job time span').first();
+  const before = await jobStart.innerText();
+
+  await gap.getByRole('button', { name: '3 ways to get there' }).click();
+  const ways = gap.locator('.way');
+  await expect(ways).toHaveCount(3);
+  await expect(ways.nth(0)).toContainText('In plan');
+  // The trip with a 40 minute walk is flagged.
+  await expect(ways.filter({ hasText: 'Long walk' })).toHaveCount(1);
+  await expect(gap.locator('.way-drive')).toContainText('by road · a taxi or a lift');
+  await gap.locator('.way').nth(0).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await fitsScreen(page, 'ways to get there');
+  await shot(page, '77-ways-list');
+
+  // The later bus goes into the plan, and the job moves an hour later.
+  const later = ways.filter({ hasNotText: 'Long walk' }).nth(1);
+  await later.click();
+  await expect(page.locator('.tl-gap').first().locator('.way.on')).toContainText(/1h|\d/);
+  await expect(jobStart).not.toHaveText(before, { timeout: 30_000 });
+  const mins = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5));
+  expect(mins(await jobStart.innerText()) - mins(before)).toBe(60);
+  await page.locator('.tl-gap').first().getByRole('button', { name: /ways to get there|Hide other ways/ }).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await shot(page, '78-ways-picked');
+
+  // How far to walk is set in Settings.
+  await page.getByRole('button', { name: 'Jobs', exact: true }).click();
+  await tab(page, 'Settings');
+  const walks = page.getByRole('group', { name: 'Longest walk to or from a stop' });
+  await expect(walks.getByRole('button', { name: '45 min' })).toHaveAttribute('aria-pressed', 'true');
+  await walks.getByRole('button', { name: '30 min' }).click();
+  await expect(walks.getByRole('button', { name: '30 min' })).toHaveAttribute('aria-pressed', 'true');
+  await walks.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await fitsScreen(page, 'walk setting');
+  await shot(page, '79-walk-setting');
 });

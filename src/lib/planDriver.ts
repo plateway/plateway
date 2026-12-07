@@ -1,7 +1,7 @@
 import { estimateFare, sumFares } from './fares';
 import { roadRoute, roadTable, type RoadLeg, type RoadTable } from './osrm';
 import { metresToMiles, MIN, todayLondon } from './time';
-import { transitTrip, type TransitTrip } from './transit';
+import { DEFAULT_WALK_MIN, transitTrips, tripKey, type TripSearch } from './transit';
 import { stopAt } from './spots';
 import type { DriverPlan, Job, LatLon, Leg, Place } from './types';
 
@@ -16,15 +16,19 @@ export type DriverInput = {
   /** When false the jobs are planned in the order given. */
   autoOrder: boolean;
   handoverMin: number;
+  /** The longest walk to or from a stop the driver allows, in minutes. */
+  maxWalkMin?: number;
+  /** Trips the driver picked between jobs, by gap leg id. Others use the first to arrive. */
+  tripChoice?: Record<string, string>;
 };
 
 export type DriverServices = {
   roadTable: (points: LatLon[]) => Promise<RoadTable>;
   roadRoute: (points: LatLon[]) => Promise<RoadLeg[]>;
-  transitTrip: (from: LatLon, to: LatLon, departMs: number) => Promise<TransitTrip | null>;
+  transitTrips: (from: LatLon, to: LatLon, departMs: number, maxWalkMin?: number) => Promise<TripSearch>;
 };
 
-const live: DriverServices = { roadTable, roadRoute, transitTrip };
+const live: DriverServices = { roadTable, roadRoute, transitTrips };
 
 /** Places closer than this are treated as the same spot, so no leg is drawn between them. */
 const SAME_PLACE_METRES = 150;
@@ -171,13 +175,17 @@ export async function planDriver(input: DriverInput, services: DriverServices = 
       t = end;
       return;
     }
-    const trip = await services.transitTrip(from, to, t);
+    const { trips, walkMin } = await services.transitTrips(from, to, t, input.maxWalkMin ?? DEFAULT_WALK_MIN);
+    const driveMins = roadLeg.secs / 60;
+    const wanted = input.tripChoice?.[id];
+    const trip = trips.find((x) => wanted && tripKey(x) === wanted) ?? trips[0];
     if (trip) {
-      legs.push({ id, kind: 'transit', from, to, toHome, start: trip.start, end: trip.end, miles, mins: (trip.end - trip.start) / MIN, coords: [], parts: trip.parts });
+      const options = trips.map((x) => ({ key: tripKey(x), start: x.start, end: x.end, parts: x.parts.map((p) => ({ ...p, coords: [] })) }));
+      legs.push({ id, kind: 'transit', from, to, toHome, start: trip.start, end: trip.end, miles, mins: (trip.end - trip.start) / MIN, coords: [], parts: trip.parts, options, choice: tripKey(trip), driveMins, walkMin });
       t = trip.end;
     } else {
       const end = t + roadLeg.secs * 1000;
-      legs.push({ id, kind: 'unknown', from, to, toHome, start: t, end, miles, mins: roadLeg.secs / 60, coords: roadLeg.coords });
+      legs.push({ id, kind: 'unknown', from, to, toHome, start: t, end, miles, mins: driveMins, coords: roadLeg.coords, walkMin });
       t = end;
     }
   };

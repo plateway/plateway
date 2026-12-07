@@ -9,6 +9,7 @@ import type { DriverPlan, Job, Leg, Place, TransitPart } from '../lib/types';
 import { TRANSIT_COLOUR } from '../mapData';
 import { useStore, type DayExpenses } from '../store';
 import { tollTotal } from '../lib/tolls';
+import { longestWalk } from '../lib/transit';
 
 type Props = {
   state: PlanState<DriverPlan> & { retry: () => void };
@@ -27,6 +28,65 @@ function Pill({ part }: { part: TransitPart }) {
     <span className="pill" style={{ background: TRANSIT_COLOUR[part.mode] }}>
       {part.label}
     </span>
+  );
+}
+
+/** Every bus or train trip found for a gap, like a journey planner's list. Picking one plans the rest of the day from it. */
+function TripChoices({ leg }: { leg: Leg }) {
+  const chooseTrip = useStore((s) => s.chooseTrip);
+  const [open, setOpen] = useState(false);
+  const options = leg.options ?? [];
+  if (options.length < 2) return null;
+  const listId = `ways-${leg.id}`;
+  return (
+    <div className="ways">
+      <button type="button" className={`chip-btn${open ? ' on' : ''}`} aria-expanded={open} aria-controls={listId} onClick={() => setOpen(!open)}>
+        {open ? 'Hide other ways' : `${options.length} ways to get there`}
+      </button>
+      <ul className="ways-list" id={listId} hidden={!open} aria-label={`Ways to ${leg.toHome ? 'home' : where(leg.to)}`}>
+        {options.map((o) => {
+          const on = o.key === leg.choice;
+          const ride = o.parts.find((p) => p.mode !== 'WALK');
+          const walking = o.parts.filter((p) => p.mode === 'WALK').reduce((n, p) => n + Math.round((p.end - p.start) / MIN), 0);
+          return (
+            <li key={o.key}>
+              <button
+                type="button"
+                className={`way${on ? ' on' : ''}`}
+                aria-pressed={on}
+                onClick={() => {
+                  if (on) return;
+                  chooseTrip(leg.id, o.key);
+                  toast(ride ? `Planning from the ${fmtTime(ride.start)} ${ride.label}` : 'Planning to walk it');
+                }}
+              >
+                <span className="way-top num">
+                  <b>{fmtDur((o.end - o.start) / MIN)}</b>
+                  <span>
+                    {fmtTime(o.start)} – {fmtTime(o.end)}
+                  </span>
+                  {on ? <em className="way-badge">In plan</em> : longestWalk(o) > 30 ? <em className="way-badge warn">Long walk</em> : null}
+                </span>
+                <span className="pills">
+                  {o.parts.map((p, i) => (
+                    <Pill key={i} part={p} />
+                  ))}
+                </span>
+                <small>
+                  {ride ? `${ride.label} from ${ride.from} at ${fmtTime(ride.start)}` : 'On foot all the way'}
+                  {walking > 0 && ride ? ` · ${fmtDur(walking)} walking` : ''}
+                </small>
+              </button>
+            </li>
+          );
+        })}
+        {leg.driveMins != null && (
+          <li className="way-drive num">
+            <b>{fmtDur(leg.driveMins)}</b> by road · a taxi or a lift
+          </li>
+        )}
+      </ul>
+    </div>
   );
 }
 
@@ -221,6 +281,7 @@ export function DriverResult({ state, jobs, progress, home, selected, onSelect }
   const start = progress.from;
   const rates = useStore((s) => s.rates);
   const setStatus = useStore((s) => s.setStatus);
+  const setMaxWalkMin = useStore((s) => s.setMaxWalkMin);
   const dayPay = totals(jobs, rates);
   const plan = progress.remaining.length ? state.plan : undefined;
   const day = useStore((s) => s.driver.date);
@@ -398,6 +459,7 @@ export function DriverResult({ state, jobs, progress, home, selected, onSelect }
                         {leg.fare.missing.length > 0 && ` ${leg.fare.lines.length ? 'No estimate for' : 'No fare estimate for'} ${leg.fare.missing.join(', ')}.`}
                       </span>
                     )}
+                    <TripChoices leg={leg} />
                   </>
                 )}
                 {leg.kind === 'lift' && (
@@ -410,10 +472,18 @@ export function DriverResult({ state, jobs, progress, home, selected, onSelect }
                 )}
                 {leg.kind === 'unknown' && (
                   <>
-                    <b>No public transport found to {leg.toHome ? 'home' : where(leg.to)}</b>
+                    <b>
+                      No bus or train to {leg.toHome ? 'home' : where(leg.to)}
+                      {leg.walkMin ? ` within a ${leg.walkMin >= 60 ? '1 hr' : `${leg.walkMin} min`} walk of a stop` : ''}
+                    </b>
                     <span className="num">
                       {fmtMiles(leg.miles)} by road, about {fmtDur(leg.mins)} in a taxi or a lift
                     </span>
+                    {leg.walkMin != null && leg.walkMin < 60 && (
+                      <button type="button" className="link" onClick={() => (setMaxWalkMin(60), toast('Walks of up to 1 hr allowed. Change it in Settings.'))}>
+                        Try walks of up to 1 hr
+                      </button>
+                    )}
                   </>
                 )}
                 <LegActions leg={leg} selected={isSel} onSelect={onSelect} by={leg.kind === 'lift' ? 'drive' : 'transit'} />

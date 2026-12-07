@@ -96,26 +96,56 @@ function toTrip(it: ApiItinerary): TransitTrip {
   return { start: Date.parse(it.startTime), end: Date.parse(it.endTime), parts, walkOnly: parts.every((p) => p.mode === 'WALK') };
 }
 
-/** Picks the trip that arrives first. A walk only competes when it is under 45 minutes. */
-export function pickTrip(plan: ApiPlan): TransitTrip | null {
+/** A trip's identity across re-plans: its rides and when the first one leaves. */
+export function tripKey(trip: Pick<TransitTrip, 'parts'>): string {
+  const rides = trip.parts.filter((p) => p.mode !== 'WALK');
+  if (!rides.length) return 'walk';
+  const at = new Date(rides[0].start).toISOString().slice(11, 16);
+  return `${rides.map((r) => r.label).join('>')}@${at}`;
+}
+
+/** The longest single walk in a trip, in minutes. */
+export const longestWalk = (trip: Pick<TransitTrip, 'parts'>) => Math.max(0, ...trip.parts.filter((p) => p.mode === 'WALK').map((p) => Math.round((p.end - p.start) / 60_000)));
+
+const MAX_OPTIONS = 5;
+
+/** Every trip worth offering, first to arrive first. A walk only competes when it is under 45 minutes. */
+export function tripOptions(plan: ApiPlan): TransitTrip[] {
   const rides = (plan.itineraries ?? []).map(toTrip);
   const walks = (plan.direct ?? []).map(toTrip);
   const shortWalks = walks.filter((w) => w.end - w.start <= 45 * 60_000);
   const pool = rides.length ? [...rides, ...shortWalks] : walks;
-  if (!pool.length) return null;
-  return pool.reduce((best, t) => (t.end < best.end ? t : best));
+  const seen = new Set<string>();
+  return pool
+    .sort((a, b) => a.end - b.end || b.start - a.start)
+    .filter((t) => {
+      const k = tripKey(t);
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    })
+    .slice(0, MAX_OPTIONS);
+}
+
+/** Picks the trip that arrives first. */
+export function pickTrip(plan: ApiPlan): TransitTrip | null {
+  return tripOptions(plan)[0] ?? null;
 }
 
 /**
  * Walks allowed to the first stop and from the last, in seconds. The router allows 15 minutes unless told
- * otherwise, which misses places a little way from a stop,
- * so a search that finds nothing is tried again with longer walks.
+ * otherwise, which misses places a little way from a stop, so a search that finds nothing is tried again
+ * with longer walks, up to the longest the driver allows.
  */
-export const WALK_TRIES = [undefined, 1800, 2700] as const;
+export const WALK_STEPS = [900, 1800, 2700, 3600] as const;
+export const DEFAULT_WALK_MIN = 45;
 
-/** Earliest-arriving public transport trip leaving at or after `departMs`. Null when nothing was found. */
-export async function transitTrip(from: LatLon, to: LatLon, departMs: number): Promise<TransitTrip | null> {
-  for (const walk of WALK_TRIES) {
+export type TripSearch = { trips: TransitTrip[]; /** The longest walk tried, in minutes. */ walkMin: number };
+
+/** Public transport trips leaving at or after `departMs`, using the shortest walks that find any. */
+export async function transitTrips(from: LatLon, to: LatLon, departMs: number, maxWalkMin = DEFAULT_WALK_MIN): Promise<TripSearch> {
+  const steps = WALK_STEPS.filter((w) => w <= Math.max(900, maxWalkMin * 60));
+  for (const walk of steps) {
     const q = new URLSearchParams({
       fromPlace: `${from.lat.toFixed(5)},${from.lon.toFixed(5)}`,
       toPlace: `${to.lat.toFixed(5)},${to.lon.toFixed(5)}`,
@@ -123,7 +153,7 @@ export async function transitTrip(from: LatLon, to: LatLon, departMs: number): P
       directModes: 'WALK',
       maxDirectTime: '3600',
       searchWindow: '3600',
-      ...(walk ? { maxPreTransitTime: String(walk), maxPostTransitTime: String(walk) } : {}),
+      ...(walk > 900 ? { maxPreTransitTime: String(walk), maxPostTransitTime: String(walk) } : {}),
     });
     let plan: ApiPlan;
     try {
@@ -131,8 +161,8 @@ export async function transitTrip(from: LatLon, to: LatLon, departMs: number): P
     } catch {
       throw new ServiceError('transit', 'Could not reach the public transport service. Check your connection and try again.');
     }
-    const trip = pickTrip(plan);
-    if (trip) return trip;
+    const trips = tripOptions(plan);
+    if (trips.length) return { trips, walkMin: walk / 60 };
   }
-  return null;
+  return { trips: [], walkMin: steps[steps.length - 1] / 60 };
 }

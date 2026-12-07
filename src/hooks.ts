@@ -148,15 +148,17 @@ export function dayProgress(day: DriverDay, places: Places): DayProgress {
   return { finished, remaining, from: from ?? start, fromJob: last, fromHere: false, leaveMs: Math.max(leave, at) };
 }
 
-export function useDriverPlan(day: DriverDay, places: Places, mode: 'solo' | 'lift', handoverMin: number, enabled: boolean) {
+export function useDriverPlan(day: DriverDay, places: Places, mode: 'solo' | 'lift', handoverMin: number, enabled: boolean, maxWalkMin?: number) {
   const ready = enabled && !driverGaps(day, places);
   const start = resolveStart(day.start, places);
   const home = homeOf(day, places);
   const progress = dayProgress(day, places);
   const offset = progress.finished.length;
+  // Picked trips only matter by bus and train, and only on the day they were picked for.
+  const tripChoice = mode === 'solo' && day.trips?.date === day.date ? day.trips.choice : undefined;
   const key =
     ready && progress.remaining.length
-      ? JSON.stringify([mode, day.date, progress.leaveMs, progress.from, home, day.autoOrder, handoverMin, offset, progress.remaining.map((j) => [j.id, j.collect, j.deliver, j.carryover, j.collectAt, j.deliverAt])])
+      ? JSON.stringify([mode, day.date, progress.leaveMs, progress.from, home, day.autoOrder, handoverMin, offset, mode === 'solo' ? (maxWalkMin ?? null) : null, tripChoice ?? null, progress.remaining.map((j) => [j.id, j.collect, j.deliver, j.carryover, j.collectAt, j.deliverAt])])
       : null;
   return useAsyncPlan<DriverPlan>(key, () =>
     planDriver({
@@ -168,6 +170,8 @@ export function useDriverPlan(day: DriverDay, places: Places, mode: 'solo' | 'li
       places,
       autoOrder: day.autoOrder,
       handoverMin,
+      maxWalkMin,
+      tripChoice,
     }).then((plan) => (offset ? { ...plan, legs: plan.legs.map((l) => (l.jobNo != null ? { ...l, jobNo: l.jobNo + offset } : l)) } : plan)),
   );
 }

@@ -4,6 +4,7 @@ import type { NavApp } from './lib/links';
 import { DEFAULT_RATES, type Rates } from './lib/pay';
 import type { Backup } from './lib/backup';
 import type { JobToll, TollsUsed } from './lib/tolls';
+import { DEFAULT_WALK_MIN } from './lib/transit';
 export { readBackup, type Backup } from './lib/backup';
 import { todayLondon } from './lib/time';
 import type { Job, Place, TeamDriver } from './lib/types';
@@ -26,6 +27,8 @@ export type DriverDay = {
   here?: { place: Place; at: number };
   /** What the driver typed into the expense requests for `expenses.date`. Ignored on any other day. */
   expenses?: DayExpenses;
+  /** Bus and train trips picked between jobs on `trips.date`, by gap leg id. Ignored on any other day. */
+  trips?: { date: string; choice: Record<string, string> };
 };
 
 export type DayExpenses = {
@@ -61,6 +64,11 @@ type State = {
   handoverMin: number;
   navApp: NavApp | null;
   rates: Rates;
+  /** The longest walk to or from a stop, in minutes. */
+  maxWalkMin: number;
+  setMaxWalkMin: (min: number) => void;
+  /** Puts a bus or train trip into the plan for one gap between jobs. */
+  chooseTrip: (gapId: string, key: string) => void;
   /** What the driver last paid at each toll, and their own tolls. */
   tollsUsed: TollsUsed;
   /** Remembers a toll's price for next time. */
@@ -141,6 +149,13 @@ export const useStore = create<State>()(
       handoverMin: 15,
       navApp: null,
       rates: DEFAULT_RATES,
+      maxWalkMin: DEFAULT_WALK_MIN,
+      setMaxWalkMin: (maxWalkMin) => set({ maxWalkMin }),
+      chooseTrip: (gapId, key) =>
+        set((s) => {
+          const kept = s.driver.trips?.date === s.driver.date ? s.driver.trips.choice : {};
+          return { driver: { ...s.driver, trips: { date: s.driver.date, choice: { ...kept, [gapId]: key } } } };
+        }),
       tollsUsed: {},
       rememberToll: (t) => set((s) => ({ tollsUsed: { ...s.tollsUsed, [t.key]: { name: t.name, amount: t.amount } } })),
       chooseRole: (role) => set({ role, chosen: true, view: 'setup' }),
@@ -220,7 +235,7 @@ export const useStore = create<State>()(
         if (version < 3 && s.driver && s.driver.homeSame !== false && s.driver.start?.postcode) s.driver = { ...s.driver, home: { postcode: s.driver.start.postcode, place: null } };
         return s as State;
       },
-      partialize: (s) => ({ role: s.role, chosen: s.chosen, driver: s.driver, lift: s.lift, handoverMin: s.handoverMin, navApp: s.navApp, rates: s.rates, tollsUsed: s.tollsUsed, searchIcons: s.searchIcons, actionLayout: s.actionLayout }),
+      partialize: (s) => ({ role: s.role, chosen: s.chosen, driver: s.driver, lift: s.lift, handoverMin: s.handoverMin, navApp: s.navApp, rates: s.rates, tollsUsed: s.tollsUsed, maxWalkMin: s.maxWalkMin, searchIcons: s.searchIcons, actionLayout: s.actionLayout }),
     },
   ),
 );

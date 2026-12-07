@@ -98,7 +98,7 @@ const dist = (a: LatLon, b: LatLon) => Math.abs(a.lat - b.lat) + Math.abs(a.lon 
 const fake: DriverServices = {
   roadTable: async (pts) => ({ secs: pts.map((a) => pts.map((b) => dist(a, b) * 60)), metres: pts.map((a) => pts.map((b) => dist(a, b) * 1000)) }),
   roadRoute: async (pts) => pts.slice(1).map((b, i) => ({ secs: dist(pts[i], b) * 60, metres: dist(pts[i], b) * 1000, coords: [[pts[i].lon, pts[i].lat], [b.lon, b.lat]] })),
-  transitTrip: async (a, b, t) => ({ start: t + 5 * 60_000, end: t + 5 * 60_000 + dist(a, b) * 2 * 60_000, walkOnly: false, parts: [] }),
+  transitTrips: async (a, b, t) => ({ walkMin: 15, trips: [{ start: t + 5 * 60_000, end: t + 5 * 60_000 + dist(a, b) * 2 * 60_000, walkOnly: false, parts: [] }] }),
 };
 const job = (id: string, collect: string, deliver: string, carryover = false): Job => ({ id, ref: id, collect, deliver, carryover });
 
@@ -132,8 +132,36 @@ describe('driver plan', () => {
     expect(last.carryover).toBe(true);
   });
 
+  it('offers every trip found, and plans the rest of the day from the one the driver picks', async () => {
+    const bus = (label: string, from: number, mins: number) => ({ mode: 'BUS' as const, label, from: 'x', to: 'y', start: from, end: from + mins * 60_000, coords: [] as [number, number][] });
+    const twoWays: DriverServices = {
+      ...fake,
+      transitTrips: async (_a, _b, t) => ({
+        walkMin: 30,
+        trips: [
+          { start: t, end: t + 20 * 60_000, walkOnly: false, parts: [bus('Bus 4', t, 20)] },
+          { start: t + 60 * 60_000, end: t + 80 * 60_000, walkOnly: false, parts: [bus('Bus 4', t + 60 * 60_000, 20)] },
+        ],
+      }),
+    };
+    const first = await planDriver({ ...base, mode: 'solo', jobs: [job('1', 'A', 'B')] }, twoWays);
+    const gap = first.legs[0];
+    expect(gap.options).toHaveLength(2);
+    expect(gap.choice).toBe(gap.options![0].key);
+    expect(gap.walkMin).toBe(30);
+    expect(gap.driveMins).toBe(10);
+    // Map lines are dropped from the spare options to keep the saved plan small.
+    expect(gap.options![1].parts[0].coords).toEqual([]);
+    const later = await planDriver({ ...base, mode: 'solo', jobs: [job('1', 'A', 'B')], tripChoice: { [gap.id]: gap.options![1].key } }, twoWays);
+    expect(later.legs[0].choice).toBe(gap.options![1].key);
+    expect(later.legs[1].start - first.legs[1].start).toBe(60 * 60_000);
+    // A pick that no longer exists falls back to the first to arrive.
+    const gone = await planDriver({ ...base, mode: 'solo', jobs: [job('1', 'A', 'B')], tripChoice: { [gap.id]: 'Bus 9@10:00' } }, twoWays);
+    expect(gone.legs[0].choice).toBe(gap.options![0].key);
+  });
+
   it('falls back to the road when no public transport is found, and says so', async () => {
-    const plan = await planDriver({ ...base, mode: 'solo', jobs: [job('1', 'A', 'B')] }, { ...fake, transitTrip: async () => null });
+    const plan = await planDriver({ ...base, mode: 'solo', jobs: [job('1', 'A', 'B')] }, { ...fake, transitTrips: async () => ({ trips: [], walkMin: 45 }) });
     expect(plan.legs[0].kind).toBe('unknown');
     expect(plan.warnings.join(' ')).toMatch(/No public transport/);
   });

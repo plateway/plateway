@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { APP_NAME } from '../brand';
-import { Icon, StartField, Toggle } from '../components/bits';
+import { Icon, Segmented, StartField, Toggle } from '../components/bits';
 import type { Places } from '../hooks';
 import { normPostcode } from '../lib/postcodes';
 import { openAbout } from '../components/About';
@@ -15,6 +15,13 @@ const LAYOUTS: { id: ActionLayout; label: string; note: string }[] = [
   { id: 'shrink', label: 'Floating, small while scrolling', note: 'Stacked in the corner, and shrink to round icons while you scroll.' },
 ];
 
+const WALKS = [
+  { id: '15', label: '15 min' },
+  { id: '30', label: '30 min' },
+  { id: '45', label: '45 min' },
+  { id: '60', label: '1 hr' },
+];
+
 export function Settings({ places }: { places: Places }) {
   const home = useStore((s) => s.driver.home);
   const start = useStore((s) => s.driver.start);
@@ -26,6 +33,8 @@ export function Settings({ places }: { places: Places }) {
   const setLayout = useStore((s) => s.setActionLayout);
   const searchIcons = useStore((s) => s.searchIcons);
   const setSearchIcons = useStore((s) => s.setSearchIcons);
+  const maxWalkMin = useStore((s) => s.maxWalkMin);
+  const setMaxWalkMin = useStore((s) => s.setMaxWalkMin);
   const [ratesOpen, setRatesOpen] = useState(false);
   const driver = role === 'driver';
   const day = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -108,6 +117,19 @@ export function Settings({ places }: { places: Places }) {
           ))}
         </fieldset>
       </section>
+
+      {driver && (
+        <section>
+          <h2>Buses and trains</h2>
+          <div className="set-card set-pad walk-set">
+            <span id="walk-label" className="set-label">
+              Longest walk to or from a stop
+            </span>
+            <Segmented label="Longest walk to or from a stop" wide options={WALKS} value={String(maxWalkMin)} onChange={(v) => setMaxWalkMin(Number(v))} />
+            <p className="hint">Shorter walks first: a longer walk is only offered when nothing closer gets you there.</p>
+          </div>
+        </section>
+      )}
 
       <section>
         <h2>Route search</h2>
