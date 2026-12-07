@@ -106,21 +106,33 @@ export function pickTrip(plan: ApiPlan): TransitTrip | null {
   return pool.reduce((best, t) => (t.end < best.end ? t : best));
 }
 
+/**
+ * Walks allowed to the first stop and from the last, in seconds. The router allows 15 minutes unless told
+ * otherwise, which misses places a little way from a stop,
+ * so a search that finds nothing is tried again with longer walks.
+ */
+export const WALK_TRIES = [undefined, 1800, 2700] as const;
+
 /** Earliest-arriving public transport trip leaving at or after `departMs`. Null when nothing was found. */
 export async function transitTrip(from: LatLon, to: LatLon, departMs: number): Promise<TransitTrip | null> {
-  const q = new URLSearchParams({
-    fromPlace: `${from.lat.toFixed(5)},${from.lon.toFixed(5)}`,
-    toPlace: `${to.lat.toFixed(5)},${to.lon.toFixed(5)}`,
-    time: new Date(departMs).toISOString().replace(/\.\d+Z$/, 'Z'),
-    directModes: 'WALK',
-    maxDirectTime: '3600',
-    searchWindow: '3600',
-  });
-  let plan: ApiPlan;
-  try {
-    plan = await getJson<ApiPlan>(`${API}?${q}`, undefined, { timeoutMs: 40_000 });
-  } catch {
-    throw new ServiceError('transit', 'Could not reach the public transport service. Check your connection and try again.');
+  for (const walk of WALK_TRIES) {
+    const q = new URLSearchParams({
+      fromPlace: `${from.lat.toFixed(5)},${from.lon.toFixed(5)}`,
+      toPlace: `${to.lat.toFixed(5)},${to.lon.toFixed(5)}`,
+      time: new Date(departMs).toISOString().replace(/\.\d+Z$/, 'Z'),
+      directModes: 'WALK',
+      maxDirectTime: '3600',
+      searchWindow: '3600',
+      ...(walk ? { maxPreTransitTime: String(walk), maxPostTransitTime: String(walk) } : {}),
+    });
+    let plan: ApiPlan;
+    try {
+      plan = await getJson<ApiPlan>(`${API}?${q}`, undefined, { timeoutMs: 40_000 });
+    } catch {
+      throw new ServiceError('transit', 'Could not reach the public transport service. Check your connection and try again.');
+    }
+    const trip = pickTrip(plan);
+    if (trip) return trip;
   }
-  return pickTrip(plan);
+  return null;
 }
