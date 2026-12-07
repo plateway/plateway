@@ -8,6 +8,7 @@ import { fmtDate as fmtDateShort, fmtDur, fmtMiles, fmtTime, MIN, todayLondon } 
 import type { DriverPlan, Job, Leg, Place, TransitPart } from '../lib/types';
 import { TRANSIT_COLOUR } from '../mapData';
 import { useStore, type DayExpenses } from '../store';
+import { tollTotal } from '../lib/tolls';
 
 type Props = {
   state: PlanState<DriverPlan> & { retry: () => void };
@@ -473,6 +474,59 @@ export function DriverResult({ state, jobs, progress, home, selected, onSelect }
   );
 }
 
+/** A job's tolls as an expense request, each field ready to copy. */
+export function tollRequest(job: Job, no: number) {
+  const tolls = job.tolls ?? [];
+  const title = job.ref || `Job ${no}`;
+  const route = [job.collect, job.carryover ? job.deliver || 'home' : job.deliver].filter(Boolean).join(' to ');
+  const description = [`${tolls.length === 1 ? 'Toll' : 'Tolls'} paid on the drive from ${route}.`, ...tolls.map((t) => `${t.name}: ${pounds2(t.amount)}`)].join('\n');
+  return { title, description, amount: tollTotal(job) };
+}
+
+/** The day's tolls, one request per job, shown whether or not any jobs are left. */
+function TollClaims({ jobs, day }: { jobs: Job[]; day: string }) {
+  const today = jobs.filter((j) => j.date === day);
+  const withTolls = today.filter((j) => j.tolls?.length);
+  if (!withTolls.length) return null;
+  return (
+    <section className="toll-claims" aria-labelledby="toll-claims-h">
+      <h2 id="toll-claims-h" className="sec-h">
+        Tolls to claim
+      </h2>
+      <ul className="exp-list">
+        {withTolls.map((job) => {
+          const req = tollRequest(job, today.indexOf(job) + 1);
+          return (
+            <li key={job.id}>
+              <div className="exp-head">
+                <b>{req.title.match(/^\d+$/) ? `#${req.title}` : req.title}</b>
+                <span>{(job.tolls ?? []).map((t) => t.name).join(', ')}</span>
+              </div>
+              <div className="exp">
+                {(
+                  [
+                    ['Request title', req.title, 'Title'],
+                    ['Description', req.description, 'Description'],
+                    ['Amount', pounds2(req.amount), 'Amount'],
+                  ] as const
+                ).map(([label, text, what]) => (
+                  <div className="exp-row" key={label}>
+                    <span>{label}</span>
+                    <p className={label === 'Description' ? undefined : 'num'}>{text}</p>
+                    <button type="button" className="chip-btn" onClick={() => copy(what === 'Amount' ? req.amount.toFixed(2) : text, what)}>
+                      Copy
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 /** Every expense request for the day's bus, train and metro trips, in one place to copy into the expenses app. */
 export function Expenses({ state, jobs, progress }: { state: PlanState<DriverPlan>; jobs: Job[]; progress: DayProgress }) {
   const day = useStore((s) => s.driver.date);
@@ -499,6 +553,7 @@ export function Expenses({ state, jobs, progress }: { state: PlanState<DriverPla
             Go to Plan
           </button>
         </div>
+        <TollClaims jobs={jobs} day={day} />
       </div>
     );
   }
@@ -539,6 +594,7 @@ export function Expenses({ state, jobs, progress }: { state: PlanState<DriverPla
           );
         })}
       </ul>
+      <TollClaims jobs={jobs} day={day} />
     </div>
   );
 }

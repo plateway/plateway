@@ -1,4 +1,5 @@
 import { spotOf } from '../lib/spots';
+import { tollById, tollToAdd } from '../lib/tolls';
 import { useEffect, useRef, useState } from 'react';
 import { Icon, JobForm, openNav, RouteThumb, StartField, toast, Toggle, DayAndTime } from '../components/bits';
 import { ActionBar } from '../components/ActionBar';
@@ -200,6 +201,29 @@ export function DriverSetup({ places, placesError, solo, lift, onImport }: Props
   };
   const setCarryover = (id: string, on: boolean) => saveJobs(ordered.map((j) => (j.id === id ? { ...j, carryover: on } : on ? { ...j, carryover: false } : j)));
   const patch = (id: string, p: Partial<Job>) => saveJobs(ordered.map((j) => (j.id === id ? { ...j, ...p } : j)));
+
+  // A toll the route crosses, added in one tap at the price paid last time.
+  const tollsUsed = useStore((s) => s.tollsUsed);
+  const rememberToll = useStore((s) => s.rememberToll);
+  const offeredTolls = (job: Job) => (job.routeTolls ?? []).filter((id) => !job.tolls?.some((t) => t.key === id) && !job.tollsSkipped?.includes(id));
+  const addRouteToll = (job: Job, id: string) => {
+    const toll = tollToAdd(id, tollsUsed);
+    if (!toll) return setEditing(job.id);
+    patch(job.id, { tolls: [...(job.tolls ?? []), toll] });
+    rememberToll(toll);
+    const account = tollById(id)?.account;
+    if (account == null || toll.amount === account) return toast(`Added the ${toll.name} toll, ${money(toll.amount)}`);
+    toast(`Added the ${toll.name} toll, ${money(toll.amount)}`, {
+      label: `Account ${money(account)}`,
+      run: () => {
+        const now = useStore.getState().driver.jobs.find((j) => j.id === job.id);
+        if (!now) return;
+        const cheaper = { ...toll, amount: account };
+        updateJob(job.id, { tolls: (now.tolls ?? []).map((t) => (t.key === id ? cheaper : t)) });
+        rememberToll(cheaper);
+      },
+    });
+  };
 
   const deliverToday = (carry: Job) => {
     // Yesterday's carryover is at home, so its delivery starts there.
@@ -434,6 +458,26 @@ export function DriverSetup({ places, placesError, solo, lift, onImport }: Props
                           + Exact address
                         </button>
                       ))}
+                    {(job.tolls ?? []).map((t) => (
+                      <span key={t.key} className="tag toll">
+                        {t.name} {money(t.amount)}
+                      </span>
+                    ))}
+                    {offeredTolls(job).map((id) => (
+                      <span key={id} className="tag-pair">
+                        <button type="button" className="tag add" onClick={() => addRouteToll(job, id)} aria-label={`Add the ${tollById(id)?.name} toll to job ${i + 1}`}>
+                          + {tollById(id)?.name} toll
+                        </button>
+                        <button type="button" className="tag add tag-x" onClick={() => patch(job.id, { tollsSkipped: [...(job.tollsSkipped ?? []), id] })} aria-label={`No ${tollById(id)?.name} toll on job ${i + 1}`}>
+                          <Icon name="x" size={12} />
+                        </button>
+                      </span>
+                    ))}
+                    {!job.tolls?.length && !offeredTolls(job).length && (
+                      <button type="button" className="tag add" onClick={() => setEditing(job.id)} aria-label={`Add a toll to job ${i + 1}`}>
+                        + Toll
+                      </button>
+                    )}
                     {job.failedJob && <span className="tag fj">Failed job{job.failedPay ? ` +${money(job.failedPay)}` : ''}</span>}
                   </div>
                   {job.status === 'failed' ? (

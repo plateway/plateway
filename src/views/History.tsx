@@ -3,6 +3,8 @@ import { Icon, Segmented, toast, Toggle } from '../components/bits';
 import { abortNote, closedAt, DEFAULT_RATES, money, paidMiles, payCutoff, payday, PAY_WEEK, payFor, payWeekOf, totals, type Rates } from '../lib/pay';
 import { addDays, fmtDate, fmtTime, londonToEpoch, todayLondon } from '../lib/time';
 import type { Job } from '../lib/types';
+import { TollsField } from '../components/TollsField';
+import { tollTotal } from '../lib/tolls';
 import { makeBackup, readBackup, useStore } from '../store';
 
 type Status = 'todo' | 'done' | 'failed';
@@ -188,6 +190,7 @@ function JobEditor({ job }: { job: Job }) {
           </>
         )
       )}
+      <TollsField value={job.tolls ?? []} onChange={(tolls) => updateJob(job.id, { tolls: tolls.length ? tolls : undefined })} onRoute={job.routeTolls} />
       <NumField key="other" label="Other pay (£)" value={job.extraPay} placeholder="0" onChange={(v) => updateJob(job.id, { extraPay: v })} hint="Anything else added or taken off" />
       <div className="breakdown num">
         {pay.waiting === 'carryover' && <p>A carryover is paid when you deliver it, on the day you deliver it.</p>}
@@ -208,6 +211,12 @@ function JobEditor({ job }: { job: Job }) {
           <span>This job</span>
           <span>{money(pay.total)}</span>
         </div>
+        {tollTotal(job) > 0 && (
+          <div className="soft-line">
+            <span>Tolls, claimed as expenses</span>
+            <span>{money(tollTotal(job))}</span>
+          </div>
+        )}
       </div>
       {job.rates && (job.rates.perMove !== rates.perMove || job.rates.perMileAfter !== rates.perMileAfter || job.rates.includedMiles !== rates.includedMiles || job.rates.inspection !== rates.inspection) && (
         <p className="hint">Paid at the rates in force when it was marked, not today's rates.</p>
@@ -367,6 +376,7 @@ export function History() {
                           {miles != null ? ` · ${Math.round(miles * 10) / 10} mi` : ''}
                           {job.inspection ? ' · inspection' : ''}
                           {job.failedJob && status !== 'failed' ? ' · failed job' : ''}
+                          {tollTotal(job) > 0 ? ` · tolls ${money(tollTotal(job))}` : ''}
                           {abortNote(job)}
                           {status === 'failed' && job.vmoAt == null ? ' · VMO not in' : ''}
                           {job.carryover ? ' · carryover' : ''}

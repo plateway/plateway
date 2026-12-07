@@ -8,6 +8,7 @@ import { MapView } from './components/MapView';
 import { dayProgress, homeOf, useDriverPlan, useIsPhone, useLiftPlan, usePlaces } from './hooks';
 import { dayOf } from './store';
 import { fmtDate, todayLondon } from './lib/time';
+import { tollsOnRoute } from './lib/tolls';
 import type { Coords } from './lib/types';
 import { driverMap, legCoords, liftMap } from './mapData';
 import { DRIVER_COLOURS, useStore } from './store';
@@ -48,7 +49,11 @@ export function App() {
       const job = driver.jobs.find((j) => j.id === leg.jobId);
       // Paid miles run from collection to delivery. A carryover's leg goes home instead, and a delivery of
       // yesterday's carryover starts from home, so both keep the collection-to-delivery figure.
-      if (!job || job.carriedFrom) continue;
+      if (!job) continue;
+      // Tolls are spotted on any drive in the job's car, including a carryover's drive home.
+      const crossed = tollsOnRoute(leg.coords);
+      if ((job.routeTolls ?? []).join() !== crossed.join()) updateJob(job.id, { routeTolls: crossed.length ? crossed : undefined });
+      if (job.carriedFrom) continue;
       const raw = leg.carryover ? leg.payMiles : leg.miles;
       if (raw == null) continue;
       const miles = Math.round(raw * 10) / 10;

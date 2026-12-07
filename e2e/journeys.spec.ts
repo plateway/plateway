@@ -1251,3 +1251,72 @@ test('a job can have an exact address, picked from a list or pinned on the map, 
   await page.getByRole('button', { name: 'Save job' }).click();
   await expect(card.locator('.job-spot')).toContainText('To Back gate');
 });
+
+test('a job can carry tolls: spotted on the route, remembered at your price, and ready to claim', async ({ page }) => {
+  await open(page);
+  await setDay(page);
+  await page.getByLabel('Start from').fill('NE32 3HU');
+  await page.getByRole('button', { name: ADD }).click();
+  await page.getByLabel('Collect from').fill('NE32 3HU');
+  await page.getByLabel('Deliver to').fill('NE29 6DE');
+  await page.getByLabel('Job number (optional)').fill('12000777');
+  await page.getByRole('button', { name: 'Add job', exact: true }).click();
+
+  // The road from Jarrow to North Shields goes through the Tyne Tunnel, so the toll is offered.
+  const card = page.locator('.jobs > li').filter({ hasText: '#12000777' });
+  const offer = card.getByRole('button', { name: 'Add the Tyne Tunnel toll to job 1' });
+  await expect(offer).toBeVisible({ timeout: 60_000 });
+  await fitsScreen(page, 'job card with a toll offered');
+  await offer.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await shot(page, '72-toll-offered');
+  await offer.click();
+  await expect(card.locator('.tag.toll')).toHaveText('Tyne Tunnel £2.60');
+  // With an account it is cheaper, and that price is remembered.
+  await page.getByRole('button', { name: 'Account £2.34' }).click();
+  await expect(card.locator('.tag.toll')).toHaveText('Tyne Tunnel £2.34');
+  await page.waitForTimeout(400);
+  await shot(page, '73-toll-added');
+
+  // More tolls can be picked from the list or typed in.
+  await card.getByRole('button', { name: /^Edit/ }).click();
+  await expect(page.getByLabel('Tyne Tunnel price')).toHaveValue('2.34');
+  await page.getByRole('button', { name: '+ Add a toll' }).click();
+  await expect(page.locator('.toll-grid')).toContainText('Dartford Crossing');
+  await page.getByLabel('Another toll').fill('Swinford Bridge');
+  await page.getByLabel('Price (£)').fill('0.05');
+  await fitsScreen(page, 'toll picker');
+  await shot(page, '74-toll-picker');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.locator('.toll-row')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Save job' }).click();
+  await expect(card.locator('.tag.toll')).toHaveCount(2);
+
+  // A second trip through the tunnel is one tap at the remembered price.
+  await page.getByRole('button', { name: ADD }).click();
+  await page.getByLabel('Collect from').fill('NE29 6DE');
+  await page.getByLabel('Deliver to').fill('NE32 3HU');
+  await page.getByLabel('Job number (optional)').fill('12000778');
+  await page.getByRole('button', { name: 'Add job', exact: true }).click();
+  const back = page.locator('.jobs > li').filter({ hasText: '#12000778' });
+  await back.getByRole('button', { name: /Add the Tyne Tunnel toll/ }).click({ timeout: 60_000 });
+  await expect(back.locator('.tag.toll')).toHaveText('Tyne Tunnel £2.34');
+
+  // Tolls are claimed as expenses, one request per job.
+  await tab(page, 'Expenses');
+  const claim = page.locator('.toll-claims li').filter({ hasText: '#12000777' });
+  await expect(claim).toContainText('Tyne Tunnel: £2.34');
+  await expect(claim).toContainText('Swinford Bridge: £0.05');
+  await expect(claim).toContainText('£2.39');
+  await fitsScreen(page, 'expenses with tolls');
+  await claim.scrollIntoViewIfNeeded();
+  await shot(page, '75-toll-claim');
+
+  // History shows them beside the pay, without adding them to it.
+  await tab(page, 'History');
+  const line = page.locator('.hjob').filter({ hasText: '#12000777' });
+  await expect(line).toContainText('tolls £2.39');
+  await line.click();
+  await expect(page.getByText('Tolls, claimed as expenses')).toBeVisible();
+  await expect(page.locator('.sum-line').first()).toContainText('£20.00');
+  await shot(page, '76-toll-history');
+});

@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware';
 import type { NavApp } from './lib/links';
 import { DEFAULT_RATES, type Rates } from './lib/pay';
 import type { Backup } from './lib/backup';
+import type { JobToll, TollsUsed } from './lib/tolls';
 export { readBackup, type Backup } from './lib/backup';
 import { todayLondon } from './lib/time';
 import type { Job, Place, TeamDriver } from './lib/types';
@@ -60,6 +61,10 @@ type State = {
   handoverMin: number;
   navApp: NavApp | null;
   rates: Rates;
+  /** What the driver last paid at each toll, and their own tolls. */
+  tollsUsed: TollsUsed;
+  /** Remembers a toll's price for next time. */
+  rememberToll: (toll: JobToll) => void;
   /** Moving bus, train and car icons while a day is worked out. Off shows the words only. */
   searchIcons: boolean;
   setSearchIcons: (on: boolean) => void;
@@ -108,7 +113,7 @@ function mergeJobs(existing: Job[], incoming: Job[]): Job[] {
   for (const job of incoming) {
     const at = job.ref ? out.findIndex((j) => j.ref === job.ref) : -1;
     // Reading a sheet again must not wipe what the driver has since recorded about the job.
-    if (at >= 0) out[at] = { ...out[at], ...job, id: out[at].id, status: out[at].status, failedPay: out[at].failedPay, failedJob: out[at].failedJob, collectAt: job.collectAt ?? out[at].collectAt, deliverAt: job.deliverAt ?? out[at].deliverAt, vmoAt: out[at].vmoAt, abortRef: out[at].abortRef, paidMiles: out[at].paidMiles, extraPay: out[at].extraPay, roadMiles: out[at].roadMiles };
+    if (at >= 0) out[at] = { ...out[at], ...job, id: out[at].id, status: out[at].status, failedPay: out[at].failedPay, failedJob: out[at].failedJob, collectAt: job.collectAt ?? out[at].collectAt, deliverAt: job.deliverAt ?? out[at].deliverAt, vmoAt: out[at].vmoAt, abortRef: out[at].abortRef, paidMiles: out[at].paidMiles, extraPay: out[at].extraPay, tolls: out[at].tolls, tollsSkipped: out[at].tollsSkipped, roadMiles: out[at].roadMiles };
     else out.push(job);
   }
   return out;
@@ -136,6 +141,8 @@ export const useStore = create<State>()(
       handoverMin: 15,
       navApp: null,
       rates: DEFAULT_RATES,
+      tollsUsed: {},
+      rememberToll: (t) => set((s) => ({ tollsUsed: { ...s.tollsUsed, [t.key]: { name: t.name, amount: t.amount } } })),
       chooseRole: (role) => set({ role, chosen: true, view: 'setup' }),
       switchRole: () => set({ chosen: false, view: 'setup' }),
       setView: (view) => set({ view }),
@@ -213,7 +220,7 @@ export const useStore = create<State>()(
         if (version < 3 && s.driver && s.driver.homeSame !== false && s.driver.start?.postcode) s.driver = { ...s.driver, home: { postcode: s.driver.start.postcode, place: null } };
         return s as State;
       },
-      partialize: (s) => ({ role: s.role, chosen: s.chosen, driver: s.driver, lift: s.lift, handoverMin: s.handoverMin, navApp: s.navApp, rates: s.rates, searchIcons: s.searchIcons, actionLayout: s.actionLayout }),
+      partialize: (s) => ({ role: s.role, chosen: s.chosen, driver: s.driver, lift: s.lift, handoverMin: s.handoverMin, navApp: s.navApp, rates: s.rates, tollsUsed: s.tollsUsed, searchIcons: s.searchIcons, actionLayout: s.actionLayout }),
     },
   ),
 );

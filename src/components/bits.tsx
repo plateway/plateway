@@ -6,6 +6,7 @@ import type { Coords, Job, Place } from '../lib/types';
 import { uid, useStore, type StartPoint } from '../store';
 import { usePlaces, type Places } from '../hooks';
 import { AddressField } from './AddressField';
+import { TollsField } from './TollsField';
 import { nowLondon } from '../lib/time';
 
 /* ---------- icons ---------- */
@@ -249,6 +250,7 @@ export function JobForm({ initial, onSave, onCancel, saveLabel, withPay }: { ini
   const [inspection, setInspection] = useState(initial?.inspection ?? false);
   const [collectAt, setCollectAt] = useState(initial?.collectAt);
   const [deliverAt, setDeliverAt] = useState(initial?.deliverAt);
+  const [tolls, setTolls] = useState(initial?.tolls ?? []);
   const { places } = usePlaces([collect, deliver]);
   const [error, setError] = useState('');
   const first = useRef<HTMLInputElement>(null);
@@ -265,7 +267,7 @@ export function JobForm({ initial, onSave, onCancel, saveLabel, withPay }: { ini
     if (sheetMiles != null && !(sheetMiles >= 0 && sheetMiles < 1000)) return setError('Miles should be a number, like 74.');
     // An address added for a postcode that has since changed no longer applies.
     const spots = { collectAt: collectAt?.postcode === c ? collectAt : undefined, deliverAt: d && deliverAt?.postcode === d ? deliverAt : undefined };
-    onSave({ ...initial, id: initial?.id ?? uid(), ref: ref.trim(), reg: reg.replace(/\s+/g, '').toUpperCase() || undefined, collect: c, deliver: d ?? '', carryover, ...spots, ...(withPay ? { sheetMiles, inspection } : {}) });
+    onSave({ ...initial, id: initial?.id ?? uid(), ref: ref.trim(), reg: reg.replace(/\s+/g, '').toUpperCase() || undefined, collect: c, deliver: d ?? '', carryover, ...spots, ...(withPay ? { sheetMiles, inspection, tolls: tolls.length ? tolls : undefined } : {}) });
   };
 
   return (
@@ -314,6 +316,7 @@ export function JobForm({ initial, onSave, onCancel, saveLabel, withPay }: { ini
           Inspection job
         </Toggle>
       )}
+      {withPay && <TollsField value={tolls} onChange={setTolls} onRoute={initial?.routeTolls} />}
       {error && <p className="hint bad">{error}</p>}
       <div className="form-actions">
         {onCancel && (

@@ -52,6 +52,12 @@ export type Job = {
   vmoAt?: number;
   /** On an aborted job: the abort job number, either the job's own number or a new one the office gives. */
   abortRef?: string;
+  /** Tolls paid on the job. They are claimed back as expenses, not added to the pay. */
+  tolls?: import('./tolls').JobToll[];
+  /** Tolls the planned road route crosses, by id, offered as one-tap adds. */
+  routeTolls?: string[];
+  /** Offered tolls the driver said they did not pay. */
+  tollsSkipped?: string[];
   /** Any other amount, added to the pay. */
   extraPay?: number;
   /** On a delivery added for an earlier carryover: that carryover's id. */

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { busCap, estimateFare, fareText, sumFares } from './fares';
 import { navLink } from './links';
 import { stopAt } from './spots';
+import { tollsOnRoute, tollToAdd, tollTotal } from './tolls';
 import { readBackup } from './backup';
 import { abortNote, closedAt, DEFAULT_RATES, money, payCutoff, payday, payFor, payWeekOf, totals, weekStart } from './pay';
 import { isSketch } from '../mapData';
@@ -678,5 +679,37 @@ describe('carryover pay miles', () => {
     expect(leg.toHome).toBe(true);
     expect(leg.payMiles).toBeCloseTo(6 * 0.621371, 1);
     expect(leg.miles).toBeCloseTo(2 * 0.621371, 1);
+  });
+});
+
+describe('tolls', () => {
+  it('spots a toll crossing on a road line, even a long straight stretch', () => {
+    // The A19 through the Tyne Tunnel, as the road router draws it.
+    expect(tollsOnRoute([[-1.49, 54.97], [-1.4827, 54.9791], [-1.4861, 54.9858], [-1.4873, 54.991], [-1.49, 55.0]])).toEqual(['tyne']);
+    // The Humber Bridge is one 2 km segment with no point near the middle.
+    expect(tollsOnRoute([[-0.4492, 53.6969], [-0.4509, 53.7168]])).toEqual(['humber']);
+    // A road a few miles away is not a crossing.
+    expect(tollsOnRoute([[-1.55, 54.97], [-1.55, 55.0]])).toEqual([]);
+    expect(tollsOnRoute(undefined)).toEqual([]);
+  });
+
+  it('lists crossings in the order they are driven, and charges the Tamar Bridge heading east only', () => {
+    const tyneThenHumber: [number, number][] = [[-1.4827, 54.9791], [-1.4873, 54.991], [-0.4492, 53.6969], [-0.4509, 53.7168]];
+    expect(tollsOnRoute(tyneThenHumber)).toEqual(['tyne', 'humber']);
+    expect(tollsOnRoute([...tyneThenHumber].reverse())).toEqual(['humber', 'tyne']);
+    const east: [number, number][] = [[-4.2084, 50.4087], [-4.2045, 50.4084], [-4.2009, 50.4081]];
+    expect(tollsOnRoute(east)).toEqual(['tamar']);
+    expect(tollsOnRoute([...east].reverse())).toEqual([]);
+  });
+
+  it('adds a toll at the price paid last time, else the listed price, and adds a job’s tolls up', () => {
+    expect(tollToAdd('tyne', {})).toEqual({ key: 'tyne', name: 'Tyne Tunnel', amount: 2.6 });
+    expect(tollToAdd('tyne', { tyne: { name: 'Tyne Tunnel', amount: 2.34 } })?.amount).toBe(2.34);
+    // No guess for a toll whose price depends on the time of day.
+    expect(tollToAdd('blackwall', {})).toBeUndefined();
+    expect(tollTotal({ tolls: [{ key: 'tyne', name: 'Tyne Tunnel', amount: 2.34 }, { key: 'tyne2', name: 'x', amount: 2.34 }] })).toBe(4.68);
+    // Tolls are claimed back, so they never change what the job pays.
+    const base = { id: 'a', ref: '', collect: 'A', deliver: 'B', carryover: false, sheetMiles: 30 };
+    expect(payFor({ ...base, tolls: [{ key: 'tyne', name: 'Tyne Tunnel', amount: 2.34 }] }, DEFAULT_RATES).total).toBe(payFor(base, DEFAULT_RATES).total);
   });
 });
