@@ -13,7 +13,7 @@ const DRIVER_TABS: Tab[] = [
 // A lift driver has no pay, history or expenses in the app.
 const LIFT_TABS: Tab[] = [DRIVER_TABS[0], DRIVER_TABS[4]];
 
-export const VIEW_TITLE: Partial<Record<View, string>> = { setup: 'Plan', history: 'History', pay: 'Pay', expenses: 'Expenses', settings: 'Settings' };
+export const VIEW_TITLE: Partial<Record<View, string>> = { setup: 'Plan', history: 'History', pay: 'Pay', stats: 'Stats', expenses: 'Expenses', settings: 'Settings' };
 
 /** The sections of the app, along the bottom of the screen. */
 export function TabBar() {
@@ -24,7 +24,7 @@ export function TabBar() {
   return (
     <nav className="tabbar" aria-label="Sections" style={{ gridTemplateColumns: `repeat(${tabs.length}, 1fr)` }}>
       {tabs.map((t) => (
-        <button key={t.view} type="button" className={`tab${view === t.view ? ' on' : ''}`} aria-current={view === t.view ? 'page' : undefined} onClick={() => (setView(t.view), window.scrollTo(0, 0))}>
+        <button key={t.view} type="button" className={`tab${view === t.view || (t.view === 'pay' && view === 'stats') ? ' on' : ''}`} aria-current={view === t.view || (t.view === 'pay' && view === 'stats') ? 'page' : undefined} onClick={() => (setView(t.view), window.scrollTo(0, 0))}>
           <i>
             <Icon name={t.icon} size={22} />
           </i>

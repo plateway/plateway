@@ -5,6 +5,7 @@ import { carriedOverFrom, DEFAULT_RATES, type Rates } from './lib/pay';
 import type { Backup } from './lib/backup';
 import type { JobToll, TollsUsed } from './lib/tolls';
 import { DEFAULT_WALK_MIN } from './lib/transit';
+import type { DayLog } from './lib/stats';
 export { readBackup, type Backup } from './lib/backup';
 import { todayLondon } from './lib/time';
 import type { Job, Place, TeamDriver } from './lib/types';
@@ -50,7 +51,7 @@ export type LiftDay = {
 };
 
 export type Role = 'driver' | 'lift';
-export type View = 'setup' | 'result' | 'history' | 'pay' | 'expenses' | 'settings';
+export type View = 'setup' | 'result' | 'history' | 'pay' | 'stats' | 'expenses' | 'settings';
 /** Where Screenshots and See route sit on the Plan screen: a strip above the tab bar, floating in the corner, or floating and shrinking while the list scrolls. */
 export type ActionLayout = 'strip' | 'float' | 'shrink';
 
@@ -61,9 +62,17 @@ type State = {
   view: View;
   driver: DriverDay;
   lift: LiftDay;
+  /** Minutes at a collection for the keys and the inspection. */
   handoverMin: number;
+  /** Minutes at a delivery handing the car over. */
+  deliverMin: number;
+  setHandoverMin: (m: number) => void;
+  setDeliverMin: (m: number) => void;
   navApp: NavApp | null;
   rates: Rates;
+  /** What each worked day was made of, by date, for stats. */
+  dayLogs: Record<string, DayLog>;
+  saveDayLog: (log: DayLog) => void;
   /** The longest walk to or from a stop, in minutes. */
   maxWalkMin: number;
   setMaxWalkMin: (min: number) => void;
@@ -146,9 +155,15 @@ export const useStore = create<State>()(
       view: 'setup',
       driver: { date: todayLondon(), leaveAt: '07:00', start: emptyStart(), homeSame: true, home: emptyStart(), mode: 'solo', jobs: [], autoOrder: true },
       lift: { date: todayLondon(), leaveAt: '07:00', start: emptyStart(), drivers: [], returnToStart: true, keepJobOrder: false },
-      handoverMin: 15,
+      handoverMin: 25,
+      deliverMin: 5,
+      setHandoverMin: (handoverMin) => set({ handoverMin }),
+      setDeliverMin: (deliverMin) => set({ deliverMin }),
       navApp: null,
       rates: DEFAULT_RATES,
+      dayLogs: {},
+      // About a year and a half of days is kept; older ones are dropped.
+      saveDayLog: (log) => set((s) => ({ dayLogs: Object.fromEntries(Object.entries({ ...s.dayLogs, [log.date]: log }).sort(([a], [b]) => (a < b ? 1 : -1)).slice(0, 550)) })),
       maxWalkMin: DEFAULT_WALK_MIN,
       setMaxWalkMin: (maxWalkMin) => set({ maxWalkMin }),
       chooseTrip: (gapId, key) =>
@@ -226,7 +241,7 @@ export const useStore = create<State>()(
     }),
     {
       name: STORE_KEY,
-      version: 3,
+      version: 4,
       // Before version 1 jobs had no day of their own: they belonged to whichever day was on screen.
       migrate: (stored, version) => {
         const s = stored as Partial<State>;
@@ -235,9 +250,14 @@ export const useStore = create<State>()(
         if (version < 2 && s.rates && s.rates.perMileAfter === 0.1) s.rates = { ...s.rates, perMileAfter: 0.2 };
         // Version 3 keeps home in Settings. Someone who finished back where they started had their home as the start.
         if (version < 3 && s.driver && s.driver.homeSame !== false && s.driver.start?.postcode) s.driver = { ...s.driver, home: { postcode: s.driver.start.postcode, place: null } };
+        // Version 4 splits the 15 min at each stop: an inspection takes 20 to 30 min, a delivery about 5.
+        if (version < 4) {
+          s.handoverMin = 25;
+          s.deliverMin = 5;
+        }
         return s as State;
       },
-      partialize: (s) => ({ role: s.role, chosen: s.chosen, driver: s.driver, lift: s.lift, handoverMin: s.handoverMin, navApp: s.navApp, rates: s.rates, tollsUsed: s.tollsUsed, maxWalkMin: s.maxWalkMin, searchIcons: s.searchIcons, actionLayout: s.actionLayout }),
+      partialize: (s) => ({ role: s.role, chosen: s.chosen, driver: s.driver, lift: s.lift, handoverMin: s.handoverMin, deliverMin: s.deliverMin, navApp: s.navApp, rates: s.rates, tollsUsed: s.tollsUsed, maxWalkMin: s.maxWalkMin, dayLogs: s.dayLogs, searchIcons: s.searchIcons, actionLayout: s.actionLayout }),
     },
   ),
 );

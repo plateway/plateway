@@ -148,7 +148,7 @@ export function dayProgress(day: DriverDay, places: Places): DayProgress {
   return { finished, remaining, from: from ?? start, fromJob: last, fromHere: false, leaveMs: Math.max(leave, at) };
 }
 
-export function useDriverPlan(day: DriverDay, places: Places, mode: 'solo' | 'lift', handoverMin: number, enabled: boolean, maxWalkMin?: number) {
+export function useDriverPlan(day: DriverDay, places: Places, mode: 'solo' | 'lift', handoverMin: number, deliverMin: number, enabled: boolean, maxWalkMin?: number) {
   const ready = enabled && !driverGaps(day, places);
   const start = resolveStart(day.start, places);
   const home = homeOf(day, places);
@@ -158,7 +158,7 @@ export function useDriverPlan(day: DriverDay, places: Places, mode: 'solo' | 'li
   const tripChoice = mode === 'solo' && day.trips?.date === day.date ? day.trips.choice : undefined;
   const key =
     ready && progress.remaining.length
-      ? JSON.stringify([mode, day.date, progress.leaveMs, progress.from, home, day.autoOrder, handoverMin, offset, mode === 'solo' ? (maxWalkMin ?? null) : null, tripChoice ?? null, progress.remaining.map((j) => [j.id, j.collect, j.deliver, j.carryover, j.collectAt, j.deliverAt])])
+      ? JSON.stringify([mode, day.date, progress.leaveMs, progress.from, home, day.autoOrder, handoverMin, deliverMin, offset, mode === 'solo' ? (maxWalkMin ?? null) : null, tripChoice ?? null, progress.remaining.map((j) => [j.id, j.collect, j.deliver, j.carryover, j.collectAt, j.deliverAt])])
       : null;
   return useAsyncPlan<DriverPlan>(key, () =>
     planDriver({
@@ -170,6 +170,7 @@ export function useDriverPlan(day: DriverDay, places: Places, mode: 'solo' | 'li
       places,
       autoOrder: day.autoOrder,
       handoverMin,
+      deliverMin,
       maxWalkMin,
       tripChoice,
     }).then((plan) => (offset ? { ...plan, legs: plan.legs.map((l) => (l.jobNo != null ? { ...l, jobNo: l.jobNo + offset } : l)) } : plan)),
@@ -189,11 +190,11 @@ export function liftGaps(day: LiftDay, places: Places): string | null {
   return null;
 }
 
-export function useLiftPlan(day: LiftDay, places: Places, handoverMin: number, enabled: boolean) {
+export function useLiftPlan(day: LiftDay, places: Places, handoverMin: number, deliverMin: number, enabled: boolean) {
   const ready = enabled && !liftGaps(day, places);
   const start = resolveStart(day.start, places);
   const key = ready
-    ? JSON.stringify([day.date, day.leaveAt, start, day.returnToStart, day.keepJobOrder, handoverMin, day.drivers.map((d) => [d.id, !!d.ownWayHome, d.jobs.map((j) => [j.id, j.collect, j.deliver, j.carryover, j.collectAt, j.deliverAt])])])
+    ? JSON.stringify([day.date, day.leaveAt, start, day.returnToStart, day.keepJobOrder, handoverMin, deliverMin, day.drivers.map((d) => [d.id, !!d.ownWayHome, d.jobs.map((j) => [j.id, j.collect, j.deliver, j.carryover, j.collectAt, j.deliverAt])])])
     : null;
   return useAsyncPlan<LiftPlan>(key, () =>
     planLift({
@@ -202,6 +203,7 @@ export function useLiftPlan(day: LiftDay, places: Places, handoverMin: number, e
       drivers: day.drivers,
       places,
       handoverMin,
+      deliverMin,
       returnToStart: day.returnToStart,
       keepJobOrder: day.keepJobOrder,
     }),

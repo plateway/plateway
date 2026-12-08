@@ -1409,3 +1409,105 @@ test('solo: every bus trip found is listed, and picking a later one moves the re
   await fitsScreen(page, 'walk setting');
   await shot(page, '79-walk-setting');
 });
+
+test('time at each stop: 25 min at a collection and 5 at a delivery by default, and kept when changed', async ({ page }) => {
+  await open(page);
+  await tab(page, 'Settings');
+  const collect = page.getByRole('group', { name: 'Time at a collection' });
+  const deliver = page.getByRole('group', { name: 'Time at a delivery' });
+  await expect(collect.getByRole('button', { name: '25 min', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(deliver.getByRole('button', { name: '5 min', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await collect.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await fitsScreen(page, 'stop times');
+  await shot(page, '84-stop-times');
+  await collect.getByRole('button', { name: '30 min', exact: true }).click();
+  await deliver.getByRole('button', { name: '10 min', exact: true }).click();
+  await page.reload();
+  await tab(page, 'Settings');
+  await expect(page.getByRole('group', { name: 'Time at a collection' }).getByRole('button', { name: '30 min', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('group', { name: 'Time at a delivery' }).getByRole('button', { name: '10 min', exact: true })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('stats: miles and hours by day, week and month, split by how you travelled', async ({ page }) => {
+  const phone = test.info().project.name === 'phone';
+  // A fixed bus for every trip, so the numbers are the same on every run.
+  await page.route(/api\.transitous\.org/, (r) => {
+    const t = Date.parse(new URL(r.request().url()).searchParams.get('time')!);
+    const at = (m: number) => new Date(t + m * 60_000).toISOString();
+    return r.fulfill({
+      json: {
+        itineraries: [
+          {
+            startTime: at(5),
+            endTime: at(55),
+            duration: 3000,
+            legs: [
+              { mode: 'WALK', from: { name: 'Home' }, to: { name: 'Albert Road' }, startTime: at(5), endTime: at(15) },
+              { mode: 'BUS', from: { name: 'Albert Road' }, to: { name: 'Park Lane' }, startTime: at(15), endTime: at(55), routeShortName: '4' },
+            ],
+          },
+        ],
+        direct: [],
+      },
+    });
+  });
+  await open(page);
+  await fillDay(page);
+  await page.getByRole('button', { name: /^Solo/ }).click();
+  await page.getByRole('button', { name: 'See route' }).click();
+  if (phone) await page.getByRole('button', { name: 'Show the full plan' }).click();
+  await expect(page.locator('.tl-gap .pill').first()).toBeVisible({ timeout: 60_000 });
+  await page.locator('.tl-job').first().getByRole('button', { name: 'Mark as done' }).click();
+  await page.getByRole('button', { name: 'Jobs', exact: true }).click();
+
+  await tab(page, 'Pay');
+  await page.getByRole('group', { name: 'Pay or stats' }).getByRole('button', { name: 'Stats' }).click();
+  await expect(page.locator('.page-title')).toHaveText('Stats');
+  // The Pay tab stays lit for Stats.
+  await expect(page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Pay', exact: true })).toHaveAttribute('aria-current', 'page');
+
+  // Week: one day worked, with driving, bus and walking.
+  const tiles = page.locator('.tile');
+  await expect(tiles.first()).toContainText(/\d+ mi/);
+  await expect(tiles.first()).toContainText('1 day');
+  await expect(tiles.nth(1)).toContainText(/\dh \d\dm/);
+  const rows = page.locator('.kind-rows li');
+  await expect(rows.filter({ hasText: 'Driving' })).toContainText(/[1-9]\d* mi/);
+  // Two bus trips: out to the job and home again.
+  await expect(rows.filter({ hasText: 'Bus' })).toContainText('1h 20m');
+  await expect(rows.filter({ hasText: 'Walking' })).toContainText('0h 20m');
+  await expect(page.locator('.kvs')).toContainText('1 done');
+  await expect(page.locator('.kvs')).toContainText('Per hour working');
+  // Tap the day's bar to read it.
+  const read = page.locator('.bars-read');
+  await expect(read).toHaveText('Tap a day to see its numbers.');
+  await page.locator('.bars rect[fill="transparent"]').nth(new Date(`${nextWeekday()}T12:00:00Z`).getUTCDay() === 0 ? 6 : new Date(`${nextWeekday()}T12:00:00Z`).getUTCDay() - 1).click();
+  await expect(read).toContainText(/driving \d+ mi/);
+  await fitsScreen(page, 'stats week');
+  await shot(page, '81-stats-week');
+
+  // Hours, and hiding a way of travelling.
+  await page.getByRole('group', { name: 'Show' }).getByRole('button', { name: 'Hours' }).click();
+  await expect(read).toContainText(/driving \dh \d\dm/);
+  await page.getByRole('group', { name: 'Ways of travelling to show' }).getByRole('button', { name: 'Driving' }).click();
+  await expect(page.getByRole('group', { name: 'Ways of travelling to show' }).getByRole('button', { name: 'Driving' })).toHaveAttribute('aria-pressed', 'false');
+  await expect(read).not.toContainText('driving');
+  await page.locator('.kind-rows').scrollIntoViewIfNeeded();
+  await shot(page, '82-stats-hours');
+
+  // Month, then the day itself as a strip.
+  await page.getByRole('group', { name: 'Period' }).getByRole('button', { name: 'Month' }).click();
+  await expect(page.locator('.stats-nav')).toContainText(/\w+ 20\d\d/);
+  await expect(page.locator('.bars rect[fill="transparent"]')).toHaveCount(await page.locator('.bars rect[fill="transparent"]').count());
+  await page.getByRole('group', { name: 'Period' }).getByRole('button', { name: 'Day' }).click();
+  await expect(page.locator('.day-strip span').first()).toBeVisible();
+  const steps = page.locator('.day-steps li');
+  await expect(steps.first()).toContainText('Walk');
+  await expect(steps.filter({ hasText: 'Bus 4' }).first()).toContainText('40 min');
+  await expect(steps.filter({ hasText: 'Job 1' })).toHaveCount(1);
+  await fitsScreen(page, 'stats day');
+  await shot(page, '83-stats-day');
+  // The day before has nothing done.
+  await page.getByRole('button', { name: 'Earlier day' }).click();
+  await expect(page.getByText('No jobs marked done on this day.', { exact: false })).toBeVisible();
+});

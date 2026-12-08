@@ -15,7 +15,10 @@ export type DriverInput = {
   places: Record<string, Place | null | undefined>;
   /** When false the jobs are planned in the order given. */
   autoOrder: boolean;
+  /** Time at a collection: finding the keys and the inspection. */
   handoverMin: number;
+  /** Time at a delivery handing the car over. The collection time when not given. */
+  deliverMin?: number;
   /** The longest walk to or from a stop the driver allows, in minutes. */
   maxWalkMin?: number;
   /** Trips the driver picked between jobs, by gap leg id. Others use the first to arrive. */
@@ -121,6 +124,7 @@ export async function planDriver(input: DriverInput, services: DriverServices = 
   const warnings: string[] = [];
   const { start, home } = input;
   const handover = input.handoverMin * MIN;
+  const handOver = (input.deliverMin ?? input.handoverMin) * MIN;
 
   const jobs = input.jobs.map((job) => {
     const c = stopAt(job, 'collect', input.places);
@@ -213,7 +217,7 @@ export async function planDriver(input: DriverInput, services: DriverServices = 
       coords: drive.coords,
     });
     t = end;
-    if (!job.carryover) t += handover;
+    if (!job.carryover) t += handOver;
   }
   if (!endsAtHome) await gap(road[road.length - 1], seq[seq.length - 1].d, home, 'gap-home', true);
 

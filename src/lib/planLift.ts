@@ -16,7 +16,10 @@ export type LiftModel = {
     /** No pick-up after this driver's last job: they make their own way home. */
     ownWayHome?: boolean;
   }[];
+  /** Time at a collection: finding the keys and the inspection. */
   handoverSecs: number;
+  /** Time at a delivery handing the car over. The collection time when not given. */
+  deliverSecs?: number;
   /** Time the lift car spends stopped to let a driver out or in. */
   stopSecs: number;
   returnToStart: boolean;
@@ -114,7 +117,7 @@ export function solveLift(m: LiftModel): LiftSolution {
             job: j,
             arrive,
             depart: arrive + m.stopSecs,
-            ready: arrive + m.handoverSecs + job.driveSecs + (job.d != null ? m.handoverSecs : 0),
+            ready: arrive + m.handoverSecs + job.driveSecs + (job.d != null ? (m.deliverSecs ?? m.handoverSecs) : 0),
             carWait: 0,
             driverWait: 0,
           });
@@ -170,6 +173,7 @@ export type LiftInput = {
   drivers: TeamDriver[];
   places: Record<string, Place | null | undefined>;
   handoverMin: number;
+  deliverMin?: number;
   returnToStart: boolean;
   keepJobOrder: boolean;
 };
@@ -219,6 +223,7 @@ export async function planLift(input: LiftInput, services: LiftServices = live):
     start: 0,
     drivers: resolved.map((r) => ({ ownWayHome: !!r.driver.ownWayHome, jobs: r.jobs.map((j) => ({ c: j.ci, d: j.di, driveSecs: j.di == null ? 0 : table.secs[j.ci][j.di] })) })),
     handoverSecs,
+    deliverSecs: (input.deliverMin ?? input.handoverMin) * 60,
     stopSecs: STOP_SECS,
     returnToStart: input.returnToStart,
     keepJobOrder: input.keepJobOrder,

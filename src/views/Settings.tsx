@@ -15,6 +15,9 @@ const LAYOUTS: { id: ActionLayout; label: string; note: string }[] = [
   { id: 'shrink', label: 'Floating, small while scrolling', note: 'Stacked in the corner, and shrink to round icons while you scroll.' },
 ];
 
+const AT_COLLECTION = ['15', '20', '25', '30'].map((id) => ({ id, label: `${id} min` }));
+const AT_DELIVERY = ['5', '10', '15'].map((id) => ({ id, label: `${id} min` }));
+
 const WALKS = [
   { id: '15', label: '15 min' },
   { id: '30', label: '30 min' },
@@ -35,6 +38,10 @@ export function Settings({ places }: { places: Places }) {
   const setSearchIcons = useStore((s) => s.setSearchIcons);
   const maxWalkMin = useStore((s) => s.maxWalkMin);
   const setMaxWalkMin = useStore((s) => s.setMaxWalkMin);
+  const handoverMin = useStore((s) => s.handoverMin);
+  const setHandoverMin = useStore((s) => s.setHandoverMin);
+  const deliverMin = useStore((s) => s.deliverMin);
+  const setDeliverMin = useStore((s) => s.setDeliverMin);
   const [ratesOpen, setRatesOpen] = useState(false);
   const driver = role === 'driver';
   const day = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -116,6 +123,17 @@ export function Settings({ places }: { places: Places }) {
             </label>
           ))}
         </fieldset>
+      </section>
+
+      <section>
+        <h2>Time at each stop</h2>
+        <div className="set-card set-pad walk-set">
+          <span className="set-label">At a collection, for the keys and the inspection</span>
+          <Segmented label="Time at a collection" wide options={AT_COLLECTION} value={String(handoverMin)} onChange={(v) => setHandoverMin(Number(v))} />
+          <span className="set-label">At a delivery, handing the car over</span>
+          <Segmented label="Time at a delivery" wide options={AT_DELIVERY} value={String(deliverMin)} onChange={(v) => setDeliverMin(Number(v))} />
+          <p className="hint">Added to every job in the plan, so Done by and the bus you can catch after each job allow for it.</p>
+        </div>
       </section>
 
       {driver && (

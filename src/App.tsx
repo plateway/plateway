@@ -10,6 +10,8 @@ import { dayOf } from './store';
 import { fmtDate, todayLondon } from './lib/time';
 import { tollsOnRoute } from './lib/tolls';
 import { carryoverSync } from './lib/pay';
+import { mergeLog } from './lib/stats';
+import { Stats } from './views/Stats';
 import type { Coords } from './lib/types';
 import { driverMap, legCoords, liftMap } from './mapData';
 import { DRIVER_COLOURS, useStore } from './store';
@@ -23,7 +25,7 @@ import { LiftSetup } from './views/LiftSetup';
 import { RoleChooser } from './views/RoleChooser';
 
 export function App() {
-  const { role, chosen, view, driver: everyDay, lift, handoverMin, setView, setDriver, setLift, addDriverJobs, addTeamJobs, updateJob } = useStore();
+  const { role, chosen, view, driver: everyDay, lift, handoverMin, deliverMin, setView, setDriver, setLift, addDriverJobs, addTeamJobs, updateJob } = useStore();
   // Planning works on the jobs of the day on screen; history keeps every day.
   const driver = useMemo(() => dayOf(everyDay), [everyDay]);
   const phone = useIsPhone();
@@ -39,9 +41,9 @@ export function App() {
   const { places, error: placesError } = usePlaces(postcodes);
 
   const maxWalkMin = useStore((s) => s.maxWalkMin);
-  const solo = useDriverPlan(driver, places, 'solo', handoverMin, chosen && role === 'driver', maxWalkMin);
-  const withLift = useDriverPlan(driver, places, 'lift', handoverMin, chosen && role === 'driver');
-  const run = useLiftPlan(lift, places, handoverMin, chosen && role === 'lift');
+  const solo = useDriverPlan(driver, places, 'solo', handoverMin, deliverMin, chosen && role === 'driver', maxWalkMin);
+  const withLift = useDriverPlan(driver, places, 'lift', handoverMin, deliverMin, chosen && role === 'driver');
+  const run = useLiftPlan(lift, places, handoverMin, deliverMin, chosen && role === 'lift');
   const dayPlan = driver.mode === 'solo' ? solo : withLift;
 
   // Remember each job's road miles, so pay can be worked out when no sheet miles are known.
@@ -62,6 +64,15 @@ export function App() {
       if (job.roadMiles !== miles) updateJob(job.id, { roadMiles: miles });
     }
   }, [dayPlan.plan]);
+
+  // Keep what each worked day was made of, for stats. Only the day being planned, from its latest plan.
+  useEffect(() => {
+    const plan = dayPlan.plan;
+    if (role !== 'driver' || dayPlan.status !== 'ready' || !plan) return;
+    const { dayLogs, saveDayLog } = useStore.getState();
+    const next = mergeLog(dayLogs[driver.date], driver.date, plan, everyDay.jobs);
+    if (JSON.stringify(next) !== JSON.stringify(dayLogs[driver.date])) saveDayLog(next);
+  }, [dayPlan.plan, dayPlan.status]);
 
   // A carryover is done when its delivery is done, and back to do if the delivery is put back.
   useEffect(() => {
@@ -201,9 +212,10 @@ export function App() {
           {view === 'result' && role === 'driver' && <DriverResult state={dayPlan} jobs={driver.jobs} progress={progress} home={homeOf(driver, places)} selected={selected} onSelect={select} />}
           {view === 'history' && role === 'driver' && <History />}
           {view === 'pay' && role === 'driver' && <Pay />}
+          {view === 'stats' && role === 'driver' && <Stats />}
           {view === 'expenses' && role === 'driver' && <Expenses state={dayPlan} jobs={driver.jobs} progress={progress} />}
           {view === 'settings' && <Settings places={places} />}
-          {role === 'lift' && (view === 'history' || view === 'pay' || view === 'expenses') && <LiftSetup places={places} placesError={placesError} onImport={(driverId) => setImportFor({ driverId })} />}
+          {role === 'lift' && (view === 'history' || view === 'pay' || view === 'stats' || view === 'expenses') && <LiftSetup places={places} placesError={placesError} onImport={(driverId) => setImportFor({ driverId })} />}
           {view === 'result' && role === 'lift' && <LiftResult state={run} drivers={lift.drivers} colours={colours} date={lift.date} tab={liftTab} onTab={setLiftTab} selected={selected} onSelect={select} />}
         </div>
         {view !== 'result' && <TabBar />}

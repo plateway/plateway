@@ -4,6 +4,7 @@ import { abortNote, carriedOverFrom, closedAt, deliveryOf, DEFAULT_RATES, money,
 import { addDays, fmtDate, fmtTime, londonToEpoch, todayLondon } from '../lib/time';
 import type { Job } from '../lib/types';
 import { TollsField } from '../components/TollsField';
+import { PaySwitch } from './Stats';
 import { tollTotal } from '../lib/tolls';
 import { makeBackup, readBackup, useStore } from '../store';
 
@@ -444,6 +445,7 @@ export function Pay() {
 
   return (
     <div className="pad">
+      <PaySwitch />
       <div className="band">
         <WeekNav week={week} setWeek={setWeek} />
         <div className="band-main">

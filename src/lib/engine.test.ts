@@ -116,6 +116,13 @@ describe('driver plan', () => {
     expect(Math.round(plan.jobMins)).toBe(30);
   });
 
+  it('allows its own time at a collection for the keys and inspection, and at a delivery', async () => {
+    const plan = await planDriver({ ...base, handoverMin: 25, deliverMin: 5, mode: 'lift', jobs: [job('1', 'A', 'B')] }, fake);
+    // 10 min lift, 25 inspection, 30 drive, 5 handing over, 40 lift home.
+    expect(fmtTime(plan.legs[1].start)).toBe('07:35');
+    expect(fmtTime(plan.finish)).toBe('08:50');
+  });
+
   it('plans a solo day on public transport, waiting for the first departure', async () => {
     const plan = await planDriver({ ...base, mode: 'solo', jobs: [job('1', 'A', 'B')] }, fake);
     expect(plan.legs.map((l) => l.kind)).toEqual(['transit', 'job', 'transit']);
