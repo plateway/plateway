@@ -363,12 +363,34 @@ test('a carryover is paid when delivered, and is offered for delivery on a later
   // Both days are in the history, and only the delivery is paid.
   await tab(page, 'History');
   await expect(page.locator('.hday')).toHaveCount(2);
-  await expect(page.locator('.hday').first().locator('.hjob-pay')).toHaveText('When delivered');
-  await expect(page.locator('.hday').last().locator('.hjob-pay')).toHaveText('£20.00');
+  // The two lines are one job: the day it went home points to the day it is delivered and paid.
+  const wentHome = page.locator('.hday').first().locator('.hjob');
+  await expect(wentHome).toContainText(/Taken home · #12000009 · to deliver \w{3} \d+ \w{3}/);
+  await expect(wentHome.locator('.hjob-pay')).toHaveText(/^Pay on \d+ \w{3}$/);
+  const delivered = page.locator('.hday').last().locator('.hjob');
+  await expect(delivered).toContainText(/taken home \w{3} \d+ \w{3}/);
+  await expect(delivered.locator('.hjob-pay')).toHaveText('£20.00');
+  // Only the delivery is still to do.
+  await expect(page.locator('.band p')).toContainText('1 to do');
+  await delivered.click();
+  await page.getByRole('group', { name: 'What happened' }).getByRole('button', { name: 'Done' }).click();
+  // Done on the delivery day is done on the day it went home too, still paid once.
+  await expect(wentHome).toContainText(/Done \w{3} \d+ \w{3} \d\d:\d\d · #12000009 · taken home, then delivered/);
+  await expect(wentHome.locator('.st.done')).toBeVisible();
+  // It says when it was delivered, the same as the delivery's own line.
+  const when = (await delivered.innerText()).match(/Done (\d\d:\d\d)/)![1];
+  await expect(wentHome).toContainText(`${when} · #12000009`);
+  await expect(page.locator('.band p')).toContainText('1 done · 0 aborted · 0 to do');
+  await shot(page, '80-carryover-one-job');
   await expect(page.locator('.band-nav')).toContainText(/Jobs closed \w{3} \d+ \w{3} 12pm to Thu \d+ \w{3} 12pm/);
   await tab(page, 'Pay');
   await expect(page.locator('.band-main')).toContainText('£20.00');
   await shot(page, '56-pay-week');
+  // Put it back to do for the rest of the test.
+  await tab(page, 'History');
+  await page.locator('.hday').last().locator('.hjob').click();
+  await page.getByRole('group', { name: 'What happened' }).getByRole('button', { name: 'To do' }).click();
+  await expect(page.locator('.hday').first().locator('.hjob')).toContainText(/Taken home · #12000009 · to deliver/);
 
   // Taking the delivery off again puts the car back on offer.
   await tab(page, 'Plan');

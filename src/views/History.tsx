@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon, Segmented, toast, Toggle } from '../components/bits';
-import { abortNote, closedAt, DEFAULT_RATES, money, paidMiles, payCutoff, payday, PAY_WEEK, payFor, payWeekOf, totals, type Rates } from '../lib/pay';
+import { abortNote, carriedOverFrom, closedAt, deliveryOf, DEFAULT_RATES, money, paidMiles, payCutoff, payday, PAY_WEEK, payFor, payWeekOf, totals, type Rates } from '../lib/pay';
 import { addDays, fmtDate, fmtTime, londonToEpoch, todayLondon } from '../lib/time';
 import type { Job } from '../lib/types';
 import { TollsField } from '../components/TollsField';
@@ -328,7 +328,7 @@ export function History() {
   const [open, setOpen] = useState<string | null>(null);
 
   const inWeek = driver.jobs.filter((j) => payWeekOf(j) === week);
-  const t = totals(inWeek, rates);
+  const t = totals(inWeek, rates, driver.jobs);
   const days = [...new Set(inWeek.map((j) => j.date as string))].sort();
   const plan = (date: string) => (setDriver({ date }), setView('setup'));
 
@@ -344,7 +344,7 @@ export function History() {
 
       {days.map((date) => {
         const jobs = inWeek.filter((j) => j.date === date);
-        const dt = totals(jobs, rates);
+        const dt = totals(jobs, rates, driver.jobs);
         return (
           <section key={date} className="hday">
             <header>
@@ -360,6 +360,33 @@ export function History() {
                 const status = statusOf(job);
                 const isOpen = open === job.id;
                 const miles = paidMiles(job);
+                // A carryover and its delivery are one job: the day it went home says where it was delivered, and is paid there.
+                const delivery = status !== 'failed' ? deliveryOf(job, driver.jobs) : undefined;
+                const from = carriedOverFrom(job, driver.jobs);
+                if (delivery) {
+                  return (
+                    <li key={job.id} className={isOpen ? 'open' : ''}>
+                      <button type="button" className="hjob carried" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : job.id)}>
+                        <i className={`st ${job.status === 'done' ? 'done' : 'carried'}`} aria-hidden="true" />
+                        <span className="hjob-main">
+                          <b>
+                            <span className="nw">{job.collect || '?'}</span> <span className="nw">→ home</span>
+                          </b>
+                          <span className="num">
+                            {job.status === 'done'
+                              ? `Done ${fmtDate(todayLondon(closedAt(delivery)))} ${fmtTime(closedAt(delivery))}${job.ref ? ` · #${job.ref}` : ''} · taken home, then delivered`
+                              : `Taken home${job.ref ? ` · #${job.ref}` : ''} · to deliver ${fmtDate(delivery.date as string)}`}
+                          </span>
+                        </span>
+                        <span className="hjob-pay num carried-pay">Pay on {fmtDate(delivery.date as string).replace(/^\w+ /, '')}</span>
+                        <span className={`chev${isOpen ? ' up' : ''}`} aria-hidden="true">
+                          <Icon name="down" size={16} />
+                        </span>
+                      </button>
+                      {isOpen && <JobEditor job={job} />}
+                    </li>
+                  );
+                }
                 return (
                   <li key={job.id} className={isOpen ? 'open' : ''}>
                     <button type="button" className="hjob" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : job.id)}>
@@ -380,6 +407,7 @@ export function History() {
                           {abortNote(job)}
                           {status === 'failed' && job.vmoAt == null ? ' · VMO not in' : ''}
                           {job.carryover ? ' · carryover' : ''}
+                          {from?.date ? ` · taken home ${fmtDate(from.date)}` : ''}
                         </span>
                       </span>
                       <span className={`hjob-pay num${pay.waiting === 'carryover' ? ' soft' : ''}`}>{pay.waiting === 'carryover' ? 'When delivered' : money(pay.total)}</span>
@@ -408,8 +436,8 @@ export function Pay() {
   const [ratesOpen, setRatesOpen] = useState(false);
 
   const inWeek = driver.jobs.filter((j) => payWeekOf(j) === week);
-  const t = totals(inWeek, rates);
-  const all = totals(driver.jobs, rates);
+  const t = totals(inWeek, rates, driver.jobs);
+  const all = totals(driver.jobs, rates, driver.jobs);
   const days = [...new Set(inWeek.map((j) => j.date as string))].sort();
   // Aborted jobs closed in this week but paid a week later, because their VMO is not in.
   const held = driver.jobs.filter((j) => j.status === 'failed' && j.vmoAt == null && payCutoff(closedAt(j)) === week);
@@ -437,7 +465,7 @@ export function Pay() {
         <ul className="pay-days">
           {days.map((date) => {
             const jobs = inWeek.filter((j) => j.date === date);
-            const dt = totals(jobs, rates);
+            const dt = totals(jobs, rates, driver.jobs);
             const parts = [dt.done && `${dt.done} done`, dt.failed && `${dt.failed} aborted`, dt.todo && `${dt.todo} to do`].filter(Boolean).join(' · ');
             return (
               <li key={date}>

@@ -9,6 +9,7 @@ import { dayProgress, homeOf, useDriverPlan, useIsPhone, useLiftPlan, usePlaces 
 import { dayOf } from './store';
 import { fmtDate, todayLondon } from './lib/time';
 import { tollsOnRoute } from './lib/tolls';
+import { carryoverSync } from './lib/pay';
 import type { Coords } from './lib/types';
 import { driverMap, legCoords, liftMap } from './mapData';
 import { DRIVER_COLOURS, useStore } from './store';
@@ -61,6 +62,14 @@ export function App() {
       if (job.roadMiles !== miles) updateJob(job.id, { roadMiles: miles });
     }
   }, [dayPlan.plan]);
+
+  // A carryover is done when its delivery is done, and back to do if the delivery is put back.
+  useEffect(() => {
+    for (const job of everyDay.jobs) {
+      const change = carryoverSync(job, everyDay.jobs);
+      if (change) updateJob(job.id, change);
+    }
+  }, [everyDay.jobs]);
 
   // A planner left on yesterday opens on today, ready for a fresh day. Checked on opening and whenever the app comes back to the front.
   useEffect(() => {

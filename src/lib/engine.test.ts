@@ -6,7 +6,7 @@ import { navLink } from './links';
 import { stopAt } from './spots';
 import { tollsOnRoute, tollToAdd, tollTotal } from './tolls';
 import { readBackup } from './backup';
-import { abortNote, closedAt, DEFAULT_RATES, money, payCutoff, payday, payFor, payWeekOf, totals, weekStart } from './pay';
+import { abortNote, carriedOverFrom, carryoverSync, closedAt, deliveryOf, DEFAULT_RATES, money, payCutoff, payday, payFor, payWeekOf, totals, weekStart } from './pay';
 import { isSketch } from '../mapData';
 import { allPostcodeOptions, chooseStops, pageFromText, parseJobSheets, postcodeOptions, type SheetPage } from './parseJobs';
 import { pageFromBoxes } from './ocrPage';
@@ -739,5 +739,37 @@ describe('tolls', () => {
     // Tolls are claimed back, so they never change what the job pays.
     const base = { id: 'a', ref: '', collect: 'A', deliver: 'B', carryover: false, sheetMiles: 30 };
     expect(payFor({ ...base, tolls: [{ key: 'tyne', name: 'Tyne Tunnel', amount: 2.34 }] }, DEFAULT_RATES).total).toBe(payFor(base, DEFAULT_RATES).total);
+  });
+});
+
+describe('a carryover and its delivery', () => {
+  const carry: Job = { id: 'c', ref: '777', collect: 'A', deliver: 'B', carryover: true, date: '2026-12-07', sheetMiles: 40 };
+  const viaOffer: Job = { id: 'd', ref: '777', collect: 'H', deliver: 'B', carryover: false, date: '2026-12-08', sheetMiles: 40, carriedFrom: 'c' };
+  it('are linked, by the delivery offer or by the same job number on a later day', () => {
+    expect(deliveryOf(carry, [carry, viaOffer])).toBe(viaOffer);
+    expect(carriedOverFrom(viaOffer, [carry, viaOffer])).toBe(carry);
+    const typed = { ...viaOffer, carriedFrom: undefined };
+    expect(deliveryOf(carry, [carry, typed])).toBe(typed);
+    expect(carriedOverFrom(typed, [carry, typed])).toBe(carry);
+    // An earlier job with the same number is not its delivery.
+    expect(deliveryOf(carry, [carry, { ...typed, date: '2026-12-06' }])).toBeUndefined();
+  });
+  it('count as one job: once a delivery is added, the carryover is not still to do', () => {
+    expect(totals([carry], DEFAULT_RATES).todo).toBe(1);
+    expect(totals([carry], DEFAULT_RATES, [carry, viaOffer]).todo).toBe(0);
+    expect(totals([carry, viaOffer], DEFAULT_RATES)).toMatchObject({ todo: 1, toCome: 20 });
+    // Done on both days, but counted and paid once, on the delivery.
+    const done = { ...viaOffer, status: 'done' as const, settledAt: 5 };
+    expect(totals([{ ...carry, status: 'done', settledAt: 5 }, done], DEFAULT_RATES)).toMatchObject({ done: 1, todo: 0, earned: 20, miles: 40 });
+  });
+  it('is done when its delivery is done, and back to do when the delivery is put back', () => {
+    const done = { ...viaOffer, status: 'done' as const, settledAt: 5 };
+    expect(carryoverSync(carry, [carry, viaOffer])).toBeUndefined();
+    expect(carryoverSync(carry, [carry, done])).toEqual({ status: 'done', settledAt: 5 });
+    const synced = { ...carry, status: 'done' as const, settledAt: 5 };
+    expect(carryoverSync(synced, [synced, done])).toBeUndefined();
+    expect(carryoverSync(synced, [synced, viaOffer])).toEqual({ status: undefined, settledAt: undefined });
+    // An aborted carryover is left alone.
+    expect(carryoverSync({ ...carry, status: 'failed' }, [carry, done])).toBeUndefined();
   });
 });

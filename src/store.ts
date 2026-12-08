@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { NavApp } from './lib/links';
-import { DEFAULT_RATES, type Rates } from './lib/pay';
+import { carriedOverFrom, DEFAULT_RATES, type Rates } from './lib/pay';
 import type { Backup } from './lib/backup';
 import type { JobToll, TollsUsed } from './lib/tolls';
 import { DEFAULT_WALK_MIN } from './lib/transit';
@@ -184,11 +184,13 @@ export const useStore = create<State>()(
         const before = get().driver.jobs;
         const gone = before.find((j) => j.id === id);
         if (!gone) return undefined;
+        // Removing a delivery puts its carryover back to do.
+        const carry = carriedOverFrom(gone, before);
         set((s) => ({
           driver: {
             ...s.driver,
             // Removing a delivery puts its carryover back on offer.
-            jobs: s.driver.jobs.filter((j) => j.id !== id).map((j) => (gone.carriedFrom && j.id === gone.carriedFrom ? { ...j, deliveredOn: undefined } : j)),
+            jobs: s.driver.jobs.filter((j) => j.id !== id).map((j) => (j.id === carry?.id ? { ...j, deliveredOn: undefined, ...(j.status === 'done' ? { status: undefined, settledAt: undefined } : {}) } : j)),
           },
         }));
         // Undo puts back exactly what was there, in the same place.

@@ -2122,6 +2122,14 @@ dialog::backdrop {
   background: var(--green);
 }
 
+.st.carried {
+  border-style: dashed;
+}
+.st.carried.done {
+  background: none;
+  border-color: var(--green);
+}
+
 .st.failed {
   border-color: var(--red);
   background: var(--red);
@@ -3731,4 +3739,13 @@ label.set-row {
   display: block;
   font-weight: 600;
   margin-bottom: 8px;
+}
+.hjob-pay.carried-pay {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink2);
+  background: #ebebe8;
+  border-radius: 999px;
+  padding: 4px 10px;
+  white-space: nowrap;
 }

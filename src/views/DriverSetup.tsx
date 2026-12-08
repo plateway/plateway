@@ -5,10 +5,10 @@ import { Icon, JobForm, openNav, RouteThumb, StartField, toast, Toggle, DayAndTi
 import { ActionBar } from '../components/ActionBar';
 import { dayProgress, driverGaps, homeOf, type Places, type PlanState } from '../hooks';
 import { fareText } from '../lib/fares';
-import { abortNote, money, payFor, totals } from '../lib/pay';
+import { abortNote, deliveryOf, money, payFor, totals } from '../lib/pay';
 import { AbortRefField } from './History';
 import { normPostcode } from '../lib/postcodes';
-import { fmtDate, fmtDur, fmtMiles, fmtTime, MIN } from '../lib/time';
+import { fmtDate, fmtDur, fmtMiles, fmtTime, MIN, todayLondon } from '../lib/time';
 import type { DriverPlan, Job } from '../lib/types';
 import { dayOf, uid, useStore } from '../store';
 import { Seeking } from '../components/Seeking';
@@ -369,6 +369,7 @@ export function DriverSetup({ places, placesError, solo, lift, onImport }: Props
                       </b>
                       <small className="num">
                         {job.status === 'done' ? 'Done' : 'Aborted'}
+                        {job.settledAt && job.date && todayLondon(job.settledAt) !== job.date ? ` ${fmtDate(todayLondon(job.settledAt))}` : ''}
                         {job.settledAt ? ` ${fmtTime(job.settledAt)}` : ''}
                         {job.ref ? ` · #${job.ref}` : ''}
                         {job.status === 'done' && job.failedJob ? ' · failed job' : ''}
@@ -376,7 +377,7 @@ export function DriverSetup({ places, placesError, solo, lift, onImport }: Props
                         {job.status === 'failed' && job.vmoAt == null ? ' · VMO not in' : ''}
                       </small>
                     </span>
-                    <em className="num">{pay.waiting === 'carryover' ? 'When delivered' : money(pay.total)}</em>
+                    <em className="num">{pay.waiting === 'carryover' ? (deliveryOf(job, all.jobs)?.date ? `Pay on ${fmtDate(deliveryOf(job, all.jobs)!.date!).replace(/^\w+ /, '')}` : 'When delivered') : money(pay.total)}</em>
                   </button>
                 </li>
               );

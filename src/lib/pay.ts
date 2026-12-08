@@ -140,9 +140,38 @@ export type Totals = {
   miles: number;
 };
 
-export function totals(jobs: Job[], rates: Rates): Totals {
+/**
+ * The delivery of a carryover: the job added for it with "Deliver today", or a later job with the same
+ * job number. A carryover and its delivery are one job, paid once, on the day it is delivered.
+ */
+export function deliveryOf(job: Job, jobs: Job[]): Job | undefined {
+  if (!job.carryover) return undefined;
+  return jobs.find((j) => j.carriedFrom === job.id) ?? (job.ref ? jobs.find((j) => j.id !== job.id && !j.carryover && j.ref === job.ref && (j.date ?? '') > (job.date ?? '')) : undefined);
+}
+
+/**
+ * What a carryover's status should be, given its delivery: done when the delivery is done, still to do
+ * when it is not. Undefined when nothing needs to change.
+ */
+export function carryoverSync(job: Job, all: Job[]): Pick<Job, 'status' | 'settledAt'> | undefined {
+  const delivery = deliveryOf(job, all);
+  if (!delivery || job.status === 'failed') return undefined;
+  if (delivery.status === 'done') return job.status === 'done' && job.settledAt === delivery.settledAt ? undefined : { status: 'done', settledAt: delivery.settledAt };
+  return job.status === 'done' ? { status: undefined, settledAt: undefined } : undefined;
+}
+
+/** The carryover a delivery finishes, if it is one. */
+export function carriedOverFrom(job: Job, jobs: Job[]): Job | undefined {
+  if (job.carryover) return undefined;
+  return (job.carriedFrom ? jobs.find((j) => j.id === job.carriedFrom) : undefined) ?? (job.ref ? jobs.find((j) => j.id !== job.id && j.carryover && j.ref === job.ref && (j.date ?? '') < (job.date ?? '')) : undefined);
+}
+
+/** Totals for some jobs. `all` is every job, so a carryover already delivered is not counted as still to do. */
+export function totals(jobs: Job[], rates: Rates, all: Job[] = jobs): Totals {
   const t: Totals = { jobs: jobs.length, done: 0, failed: 0, todo: 0, earned: 0, toCome: 0, miles: 0 };
   for (const job of jobs) {
+    // A carryover with a delivery added is counted once, as that delivery.
+    if (deliveryOf(job, all)) continue;
     const pay = payFor(job, rates).total;
     if (job.status === 'done') {
       t.done++;
