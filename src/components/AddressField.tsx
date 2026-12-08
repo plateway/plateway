@@ -3,6 +3,7 @@ import { normPostcode } from '../lib/postcodes';
 import { searchAddress, type AddressHit } from '../lib/spots';
 import type { Place, Spot } from '../lib/types';
 import { Icon } from './bits';
+import { LocateButton } from './Locate';
 
 type Props = {
   /** What is typed in the postcode box above. */
@@ -124,6 +125,7 @@ function PinDialog({ place, start, onClose, onPick }: { place: Place; start?: Sp
   const map = useRef<import('maplibre-gl').Map | null>(null);
   const [name, setName] = useState(start?.pinned ? start.label : '');
   const [ready, setReady] = useState(false);
+  const [loaded, setLoaded] = useState<import('maplibre-gl').Map | null>(null);
 
   useEffect(() => {
     dialog.current?.showModal();
@@ -131,7 +133,10 @@ function PinDialog({ place, start, onClose, onPick }: { place: Place; start?: Sp
     (async () => {
       const ml = await import('./pinMap');
       if (gone || !box.current) return;
-      map.current = ml.makePinMap(box.current, start ?? place, place, () => setReady(true));
+      map.current = ml.makePinMap(box.current, start ?? place, place, () => {
+        setReady(true);
+        setLoaded(map.current);
+      });
     })();
     return () => {
       gone = true;
@@ -159,6 +164,8 @@ function PinDialog({ place, start, onClose, onPick }: { place: Place; start?: Sp
           <path d="M15 39C15 39 2 24 2 14a13 13 0 0 1 26 0c0 10-13 25-13 25z" fill="#0b0b0b" />
           <circle cx="15" cy="14" r="5" fill="#fff" />
         </svg>
+        {/* Following you puts the pin on where you stand. */}
+        <LocateButton map={loaded} padding={0} maxZoom={17} />
         <p className="pin-tip">Move the map until the pin sits on the spot. The dashed ring is where the postcode alone would take you.</p>
       </div>
       <div className="pin-foot">

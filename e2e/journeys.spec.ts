@@ -53,7 +53,8 @@ async function fitsScreen(page: Page, where: string) {
     const scope = document.querySelector('dialog[open]') ?? document.body;
     const out: string[] = [];
     for (const el of scope.querySelectorAll<HTMLElement>('*')) {
-      if (el.closest('.mapwrap, #splash')) continue;
+      // Map contents are clipped by the map: a marker off its edge is not on the page.
+      if (el.closest('.mapwrap, #splash, .pin-canvas')) continue;
       const r = el.getBoundingClientRect();
       if (!r.width || !r.height || getComputedStyle(el).visibility === 'hidden') continue;
       if (r.right > vw + 1.5 || r.left < -1.5) out.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]} ${Math.round(r.left)}..${Math.round(r.right)}`);
@@ -1279,6 +1280,57 @@ test('a job can have an exact address, picked from a list or pinned on the map, 
   await expect(page.locator('.spot-set')).toContainText('Pinned on the map');
   await page.getByRole('button', { name: 'Save job' }).click();
   await expect(card.locator('.job-spot')).toContainText('To Back gate');
+});
+
+test('the map shows where you are, and the dot moves as you do', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 54.5741, longitude: -1.2348 });
+  await open(page);
+  await setDay(page);
+  await page.getByLabel('Start from').fill('TS1 1EG');
+  await addJob(page, page, 'TS17 0EY', 'TS1 1EG', '12000555');
+  await page.getByRole('button', { name: /^With a lift/ }).click();
+  await page.getByRole('button', { name: 'See route' }).click();
+  await expect(page.locator('.map[data-ready="true"]')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('Working out the roads and timetables…')).toHaveCount(0, { timeout: 60_000 });
+
+  const locate = page.getByRole('button', { name: 'Show where I am' });
+  await locate.click();
+  const following = page.getByRole('button', { name: 'Following you. Tap to stop' });
+  await expect(following).toHaveAttribute('aria-pressed', 'true');
+  const dot = page.locator('.maplibregl-user-location-dot');
+  await expect(dot).toBeVisible();
+  await page.waitForTimeout(2500);
+  await fitsScreen(page, 'route map showing you');
+  await shot(page, '85-locate-route');
+
+  // On the move: the dot and the map go with you.
+  const before = await dot.boundingBox();
+  const centreBefore = await page.evaluate(() => document.querySelector('.maplibregl-user-location-dot')?.getAttribute('style'));
+  await context.setGeolocation({ latitude: 54.5775, longitude: -1.2290 });
+  await expect.poll(() => page.evaluate(() => document.querySelector('.maplibregl-user-location-dot')?.getAttribute('style')), { timeout: 15_000 }).not.toBe(centreBefore);
+  expect(before).not.toBeNull();
+  await expect(following).toBeVisible();
+
+  // A tap stops following.
+  await following.click();
+  await expect(page.getByRole('button', { name: 'Show where I am' })).toBeVisible();
+
+  // When pinning an exact address, following you puts the pin where you stand.
+  await page.getByRole('button', { name: 'Jobs', exact: true }).click();
+  const card = page.locator('.jobs > li').filter({ hasText: '#12000555' });
+  await card.getByRole('button', { name: /^Edit/ }).click();
+  await page.getByRole('button', { name: 'Add the exact delivery address' }).click();
+  await page.getByRole('button', { name: 'Drop a pin on the map' }).click();
+  const pin = page.getByRole('dialog', { name: 'Where exactly?' });
+  await expect(pin.getByRole('button', { name: 'Use this spot' })).toBeEnabled({ timeout: 30_000 });
+  await pin.getByRole('button', { name: 'Show where I am' }).click();
+  await expect(pin.getByRole('button', { name: 'Following you. Tap to stop' })).toBeVisible();
+  await page.waitForTimeout(1200);
+  await fitsScreen(page, 'pin dialog showing you');
+  await shot(page, '86-locate-pin');
+  await pin.getByRole('button', { name: 'Use this spot' }).click();
+  await expect(page.locator('.spot-set')).toContainText('Pinned on the map');
 });
 
 test('a job can carry tolls: spotted on the route, remembered at your price, and ready to claim', async ({ page }) => {

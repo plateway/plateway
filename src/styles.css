@@ -3954,3 +3954,79 @@ label.set-row {
 .walk-set .seg + .set-label {
   margin-top: 16px;
 }
+
+/* Where am I: MapLibre's own button is replaced by .map-locate, which matches the other map buttons. */
+.maplibregl-ctrl-group:has(.maplibregl-ctrl-geolocate) {
+  display: none;
+}
+.map-locate {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 4;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: #0b0b0b;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), 0 4px 14px rgba(0, 0, 0, 0.1);
+  cursor: pointer;
+}
+.map-locate.follow,
+.map-locate.shown {
+  color: #1a73e8;
+}
+.map-locate.finding svg {
+  animation: locate-pulse 1s ease-in-out infinite alternate;
+}
+@keyframes locate-pulse {
+  to {
+    opacity: 0.3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-locate.finding svg {
+    animation: none;
+    opacity: 0.5;
+  }
+}
+.mapwrap:has(.result-top) .map-locate {
+  top: calc(max(14px, env(safe-area-inset-top)) + 58px);
+}
+/* The north arrow sits under the locate button. */
+.map-north {
+  top: 68px;
+}
+.mapwrap:has(.result-top) .map-north {
+  top: calc(max(14px, env(safe-area-inset-top)) + 112px);
+}
+.map-locate-msg {
+  position: absolute;
+  top: 66px;
+  right: 14px;
+  left: 14px;
+  z-index: 5;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fff;
+  color: #0b0b0b;
+  font-size: 14px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+}
+.mapwrap:has(.result-top) .map-locate-msg {
+  top: calc(max(14px, env(safe-area-inset-top)) + 112px);
+}
+/* On the pin map the tip runs across the top, so the button sits at the bottom. */
+.pin-map .map-locate {
+  top: auto;
+  bottom: 44px;
+  right: 10px;
+}
+.pin-map .map-locate-msg {
+  top: auto;
+  bottom: 98px;
+}

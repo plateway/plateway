@@ -4,6 +4,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { useEffect, useRef, useState } from 'react';
 import type { Coords } from '../lib/types';
+import { LocateButton } from './Locate';
 
 export type MapLine = {
   id: string;
@@ -65,6 +66,7 @@ export function MapView({ lines, pins, fitKey, focus, padding }: Props) {
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [bearing, setBearing] = useState(0);
+  const [loaded, setLoaded] = useState<MapLibre | null>(null);
 
   useEffect(() => {
     if (!box.current) return;
@@ -82,6 +84,7 @@ export function MapView({ lines, pins, fitKey, focus, padding }: Props) {
       m.addLayer({ id: 'route-dotted', type: 'line', source: 'routes', filter: ['==', ['get', 'kind'], 'dotted'], layout: base, paint: { 'line-color': ['get', 'color'] as never, 'line-width': ['get', 'width'] as never, 'line-dasharray': [0.2, 1.8], 'line-opacity': opacity } });
       m.addLayer({ id: 'route-dashed', type: 'line', source: 'routes', filter: ['==', ['get', 'kind'], 'dashed'], layout: { ...base, 'line-cap': 'butt' }, paint: { 'line-color': ['get', 'color'] as never, 'line-width': ['get', 'width'] as never, 'line-dasharray': [2.2, 1.6], 'line-opacity': opacity } });
       setReady(true);
+      setLoaded(m);
     });
     m.on('error', (e) => {
       // A failed style means no map at all; failed single tiles are not worth a message.
@@ -91,6 +94,7 @@ export function MapView({ lines, pins, fitKey, focus, padding }: Props) {
     ro.observe(box.current);
     return () => {
       ro.disconnect();
+      setLoaded(null);
       m.remove();
       map.current = null;
     };
@@ -147,6 +151,7 @@ export function MapView({ lines, pins, fitKey, focus, padding }: Props) {
           Fix the map
         </a>
       </p>
+      <LocateButton map={loaded} padding={{ top: padding.top + 40, bottom: padding.bottom + 40, left: padding.left + 40, right: padding.right + 40 }} />
       {Math.abs(bearing) > 0.5 && (
         <button type="button" className="map-north" aria-label="Turn the map back to north up" title="North up" onClick={() => map.current?.resetNorth({ duration: 400 })}>
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" style={{ transform: `rotate(${-bearing}deg)` }}>
