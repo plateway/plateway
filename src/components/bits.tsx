@@ -34,6 +34,12 @@ const paths: Record<string, ReactNode> = {
     </>
   ),
   share: <path d="M12 15V4m0 0L8 8m4-4l4 4M5 13v6h14v-6" />,
+  camera: (
+    <>
+      <path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" />
+      <circle cx="12" cy="13" r="3.5" />
+    </>
+  ),
   image: (
     <>
       <rect x="3" y="5" width="18" height="14" rx="2" />

@@ -1333,6 +1333,97 @@ test('the map shows where you are, and the dot moves as you do', async ({ page, 
   await expect(page.locator('.spot-set')).toContainText('Pinned on the map');
 });
 
+test('each job has a guided photo walkaround, kept on the phone under the job number', async ({ page }) => {
+  const img = 'public/icon-512.png';
+  await open(page);
+  await setDay(page);
+  await page.getByLabel('Start from').fill('TS1 1EG');
+  await addJob(page, page, 'TS17 0EY', 'TS1 1EG', '12000666');
+  const row = page.getByRole('button', { name: /^Photos for job 1 #12000666/ });
+  await expect(row).toContainText('Walkaround');
+  await row.click();
+  const dlg = page.getByRole('dialog', { name: '#12000666' });
+  await expect(dlg).toBeVisible();
+  await expect(dlg.getByText('Next: Number plate')).toBeVisible();
+  await fitsScreen(page, 'empty walkaround');
+  await shot(page, '87-photos-empty');
+
+  // Each tap opens the camera for the next shot in the walkaround.
+  for (const next of ['Number plate', 'VIN', 'Mileage at collection']) {
+    const chooser = page.waitForEvent('filechooser');
+    await dlg.getByRole('button', { name: new RegExp(`^Next: ${next}`) }).click();
+    await (await chooser).setFiles(img);
+    await expect(dlg.getByRole('button', { name: `${next}: taken. Open it` })).toBeVisible();
+  }
+  await expect(dlg.getByText('Next: Front', { exact: true })).toBeVisible();
+
+  // Any slot can be taken out of order, and damage and anything else go at the end, several at once from the library.
+  const chooser = page.waitForEvent('filechooser');
+  await dlg.getByRole('button', { name: 'Take Spare wheel' }).click();
+  await (await chooser).setFiles(img);
+  await expect(dlg.getByRole('button', { name: 'Spare wheel: taken. Open it' })).toBeVisible();
+  const lib = page.waitForEvent('filechooser');
+  await dlg.getByRole('button', { name: 'Add from library' }).click();
+  await (await lib).setFiles([img, img]);
+  await expect(dlg.getByRole('heading', { name: 'Damage and other photos · 2' })).toBeVisible();
+  await expect(dlg.getByText('6 of 40 photos')).toBeVisible();
+  await dlg.locator('.dialog-scroll').evaluate((el) => (el.scrollTop = 0));
+  await fitsScreen(page, 'walkaround with photos');
+  await shot(page, '88-photos-some');
+
+  // Photos taken with the phone turned come out the right way up, not on their side or upside down.
+  const turned = async (file: string, slot: string) => {
+    const c = page.waitForEvent('filechooser');
+    await dlg.getByRole('button', { name: `Take ${slot}`, exact: true }).click();
+    await (await c).setFiles(file);
+    const img = dlg.getByRole('button', { name: `${slot}: taken. Open it`, exact: true }).locator('img');
+    await expect(img).toBeVisible();
+    return img.evaluate(async (el: HTMLImageElement) => {
+      await el.decode();
+      const c = document.createElement('canvas');
+      c.width = el.naturalWidth;
+      c.height = el.naturalHeight;
+      const g = c.getContext('2d')!;
+      // Draw the saved pixels as they are, ignoring any turn note, to prove the pixels themselves are upright.
+      const bmp = await createImageBitmap(await (await fetch(el.src)).blob(), { imageOrientation: 'none' } as ImageBitmapOptions);
+      g.drawImage(bmp, 0, 0);
+      const [r, , b] = g.getImageData(5, 5, 1, 1).data;
+      return { w: bmp.width, h: bmp.height, topLeft: r > b ? 'red' : 'blue' };
+    });
+  };
+  // Stored 600 x 300, red on the left, marked "turn a quarter": upright it is tall, with red on top.
+  expect(await turned('e2e/fixtures/turned-6.jpg', 'Front')).toEqual({ w: 300, h: 600, topLeft: 'red' });
+  // Marked "upside down": upright it stays wide, with blue now on the left.
+  expect(await turned('e2e/fixtures/turned-3.jpg', 'Rear')).toEqual({ w: 600, h: 300, topLeft: 'blue' });
+  await dlg.getByRole('button', { name: 'Front: taken. Open it', exact: true }).click();
+  await fitsScreen(page, 'turned photo');
+  await shot(page, '91-photo-upright');
+  await page.getByRole('dialog', { name: 'Front', exact: true }).getByRole('button', { name: 'Back to all photos' }).click();
+
+  // Open one: a note, and delete.
+  await dlg.getByRole('button', { name: 'Extra photo 1. Open it' }).click();
+  const view = page.getByRole('dialog', { name: 'Damage or other' });
+  await view.getByLabel('Note (optional)').fill('Scuff on rear bumper');
+  await fitsScreen(page, 'one photo');
+  await shot(page, '89-photo-view');
+  await view.getByRole('button', { name: 'Back to all photos' }).click();
+  await expect(dlg.getByRole('button', { name: 'Extra photo 1: Scuff on rear bumper. Open it' })).toBeVisible();
+  page.once('dialog', (d) => d.accept());
+  await dlg.getByRole('button', { name: 'Extra photo 2. Open it' }).click();
+  await page.getByRole('dialog', { name: 'Damage or other' }).getByRole('button', { name: 'Delete' }).click();
+  await expect(dlg.getByText('7 of 40 photos')).toBeVisible();
+  await dlg.getByRole('button', { name: 'Close' }).click();
+
+  // The card shows progress, and the photos are still there after the app is closed.
+  await expect(row).toContainText(`6 of 24 · 1 extra`);
+  await expect(page.locator('.photos-row small')).toContainText('Still to take: Front left, Left side and 16 more');
+  await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await fitsScreen(page, 'job card with photos');
+  await shot(page, '90-photos-card');
+  await page.reload();
+  await expect(page.getByRole('button', { name: /^Photos for job 1 #12000666/ })).toContainText('6 of 24 · 1 extra');
+});
+
 test('a job can carry tolls: spotted on the route, remembered at your price, and ready to claim', async ({ page }) => {
   await open(page);
   await setDay(page);

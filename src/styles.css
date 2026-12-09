@@ -4030,3 +4030,254 @@ label.set-row {
   top: auto;
   bottom: 98px;
 }
+
+/* Job photos */
+.photos-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  margin-top: 10px;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  cursor: pointer;
+}
+.photos-row-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+}
+.photos-row-h em {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink2);
+}
+.photos-bar {
+  height: 6px;
+  border-radius: 9px;
+  background: #e4e4e1;
+  overflow: hidden;
+}
+.photos-bar i {
+  display: block;
+  height: 100%;
+  background: #1f8a4c;
+  border-radius: 9px;
+}
+.photos-row small {
+  font-size: 13px;
+  color: var(--ink2);
+}
+.photos-dialog {
+  position: fixed;
+}
+.photos-dialog h2 {
+  font-size: 18px;
+  margin: 0;
+}
+.photo-next {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--ink);
+  color: #fff;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.photo-next i {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--ink);
+}
+.photo-next span {
+  display: flex;
+  flex-direction: column;
+}
+.photo-next small {
+  font-size: 13px;
+  opacity: 0.75;
+}
+.photo-next:disabled {
+  opacity: 0.6;
+}
+.photo-all-done {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 12px;
+  border-radius: 14px;
+  background: #e7f4ec;
+  color: #1f6b3d;
+  font-weight: 700;
+}
+.photo-group h3 {
+  margin: 4px 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink2);
+}
+.photo-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.photo-slot {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  display: flex;
+  align-items: flex-end;
+  padding: 6px;
+  border: 1.5px dashed #c4c4be;
+  border-radius: 12px;
+  background: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--ink2);
+  text-align: left;
+  overflow: hidden;
+  cursor: pointer;
+}
+.photo-slot.done {
+  border: 0;
+  color: #fff;
+}
+.photo-slot img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.photo-slot.done span {
+  position: relative;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+}
+.photo-slot.done::after {
+  content: '✓';
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #1f8a4c;
+  color: #fff;
+  font-size: 11px;
+}
+.photo-slot.done::before {
+  content: '';
+  position: absolute;
+  inset: 45% 0 0;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.55));
+  z-index: 1;
+}
+.photo-slot.done span {
+  z-index: 2;
+}
+.photo-slot.add {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border-style: solid;
+  color: var(--ink);
+}
+.photo-view {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+  background: var(--bg, #fff);
+  overflow-y: auto;
+}
+.photo-view > :not(.dialog-head) {
+  margin-left: 18px;
+  margin-right: 18px;
+}
+.photo-big {
+  position: relative;
+  flex: 1;
+  min-height: 240px;
+  border-radius: 14px;
+  background: #111;
+  overflow: hidden;
+}
+.photo-big img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.photo-big span {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 13px;
+}
+.photo-note {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink2);
+}
+.photo-note input {
+  font: inherit;
+  font-size: 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--ink);
+}
+.photo-acts {
+  display: flex;
+  gap: 10px;
+}
+.photo-acts .btn {
+  flex: 1;
+  border: 1px solid var(--line);
+}
+.btn.danger {
+  color: #b42318;
+}
+.photos-dialog .dialog-foot .btn {
+  flex: 1;
+}

@@ -12,6 +12,7 @@ import { fmtDate, fmtDur, fmtMiles, fmtTime, MIN, todayLondon } from '../lib/tim
 import type { DriverPlan, Job } from '../lib/types';
 import { dayOf, uid, useStore } from '../store';
 import { Seeking } from '../components/Seeking';
+import { PhotosRow } from '../components/JobPhotos';
 
 type Props = {
   places: Places;
@@ -481,6 +482,7 @@ export function DriverSetup({ places, placesError, solo, lift, onImport }: Props
                     )}
                     {job.failedJob && <span className="tag fj">Failed job{job.failedPay ? ` +${money(job.failedPay)}` : ''}</span>}
                   </div>
+                  <PhotosRow job={job} no={i + 1} />
                   {job.status === 'failed' ? (
                     <button type="button" className="done-row failed" onClick={() => setStatus(job.id, undefined)} aria-label={`Job ${i + 1} is aborted. Tap to put it back to do`}>
                       <Icon name="x" size={16} /> Aborted · {money(pay.total)}{abortNote(job)}{job.vmoAt == null ? ' · VMO not in' : ''}
