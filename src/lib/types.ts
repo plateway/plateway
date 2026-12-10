@@ -13,6 +13,19 @@ export type Spot = LatLon & {
   pinned?: boolean;
 };
 
+/** One EV charging stop on a job, with optional GPS check-in location. */
+export type ChargeStop = {
+  id: string;
+  /** Epoch ms when charging started (editable if the driver plugged in earlier). */
+  startAt: number;
+  /** Epoch ms when charging ended. Undefined while a charge is still running. */
+  endAt?: number;
+  /** Where the driver checked in, from phone GPS. */
+  at?: LatLon & { postcode?: string; area?: string };
+  /** Optional short note, like charger name or battery percentage. */
+  note?: string;
+};
+
 export type Job = {
   id: string;
   /** Job number from the sheet. May be empty for a job typed in by hand. */
@@ -60,6 +73,10 @@ export type Job = {
   tollsSkipped?: string[];
   /** Any other amount, added to the pay. */
   extraPay?: number;
+  /** EV charging stops recorded on this job. */
+  charges?: ChargeStop[];
+  /** Pay for EV charging on this job, when typed directly instead of using an hourly rate. */
+  chargePay?: number;
   /** On a delivery added for an earlier carryover: that carryover's id. */
   carriedFrom?: string;
   /** On a carryover: the day its delivery was added, so it is not offered again. */

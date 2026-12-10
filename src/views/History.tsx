@@ -4,6 +4,8 @@ import { abortNote, carriedOverFrom, closedAt, deliveryOf, DEFAULT_RATES, money,
 import { addDays, fmtDate, fmtTime, londonToEpoch, todayLondon } from '../lib/time';
 import type { Job } from '../lib/types';
 import { TollsField } from '../components/TollsField';
+import { ChargeHistorySection } from '../components/ChargeSheet';
+import { fmtChargeDur, totalChargeMins } from '../lib/charging';
 import { PaySwitch } from './Stats';
 import { tollTotal } from '../lib/tolls';
 import { makeBackup, readBackup, useStore } from '../store';
@@ -125,7 +127,7 @@ export function RatesDialog({ open, onClose }: { open: boolean; onClose: () => v
     if (!open && d.open) d.close();
   }, [open]);
   const set = (p: Partial<Rates>) => setDraft((r) => ({ ...r, ...p }));
-  const ok = [draft.perMove, draft.includedMiles, draft.perMileAfter, draft.inspection].every((n) => Number.isFinite(n) && n >= 0);
+  const ok = [draft.perMove, draft.includedMiles, draft.perMileAfter, draft.inspection].every((n) => Number.isFinite(n) && n >= 0) && (draft.chargePerHour == null || (Number.isFinite(draft.chargePerHour) && draft.chargePerHour >= 0));
   return (
     <dialog ref={ref} className="sheet-dialog" onClose={onClose} onClick={(e) => e.target === ref.current && onClose()} aria-labelledby="rates-title">
       <div className="dialog-body" key={round}>
@@ -136,6 +138,7 @@ export function RatesDialog({ open, onClose }: { open: boolean; onClose: () => v
           <NumField label="Miles covered by that" value={draft.includedMiles} onChange={(v) => set({ includedMiles: v ?? NaN })} />
           <NumField label="Each mile after (pence)" value={Math.round(draft.perMileAfter * 1000) / 10} onChange={(v) => set({ perMileAfter: v == null ? NaN : v / 100 })} />
           <NumField label="Inspection extra (£)" value={draft.inspection} onChange={(v) => set({ inspection: v ?? NaN })} />
+          <NumField label="EV charging (£/hr, optional)" value={draft.chargePerHour || undefined} placeholder="0" onChange={(v) => set({ chargePerHour: v ?? 0 })} hint="Leave blank to type per job" />
         </div>
         <p className="muted">An aborted job pays the move plus the bonus you type in, usually {money(rates.failedMin)} to {money(rates.failedMax)}. It doesn't pay the inspection or miles.</p>
         {!ok && <p className="hint bad">Fill in every rate with a number.</p>}
@@ -192,6 +195,7 @@ function JobEditor({ job }: { job: Job }) {
         )
       )}
       <TollsField value={job.tolls ?? []} onChange={(tolls) => updateJob(job.id, { tolls: tolls.length ? tolls : undefined })} onRoute={job.routeTolls} />
+      <ChargeHistorySection job={job} />
       <NumField key="other" label="Other pay (£)" value={job.extraPay} placeholder="0" onChange={(v) => updateJob(job.id, { extraPay: v })} hint="Anything else added or taken off" />
       <div className="breakdown num">
         {pay.waiting === 'carryover' && <p>A carryover is paid when you deliver it, on the day you deliver it.</p>}
@@ -330,6 +334,7 @@ export function History() {
 
   const inWeek = driver.jobs.filter((j) => payWeekOf(j) === week);
   const t = totals(inWeek, rates, driver.jobs);
+  const weekChargeMins = inWeek.reduce((sum, j) => sum + totalChargeMins(j), 0);
   const days = [...new Set(inWeek.map((j) => j.date as string))].sort();
   const plan = (date: string) => (setDriver({ date }), setView('setup'));
 
@@ -337,7 +342,11 @@ export function History() {
     <div className="pad">
       <div className="band slim">
         <WeekNav week={week} setWeek={setWeek} onMove={() => setOpen(null)} />
-        <p className="num">{t.jobs === 0 ? 'No jobs in this pay week' : `${t.done} done · ${t.failed} aborted · ${t.todo} to do · ${Math.round(t.miles)} miles done`}</p>
+        <p className="num">
+          {t.jobs === 0
+            ? 'No jobs in this pay week'
+            : `${t.done} done · ${t.failed} aborted · ${t.todo} to do · ${Math.round(t.miles)} miles done${weekChargeMins > 0 ? ` · ${fmtChargeDur(weekChargeMins)} charging` : ''}`}
+        </p>
       </div>
 
       {driver.jobs.length === 0 && <NoJobsYet />}
@@ -403,6 +412,7 @@ export function History() {
                           {job.ref ? ` · #${job.ref}` : ''}
                           {miles != null ? ` · ${Math.round(miles * 10) / 10} mi` : ''}
                           {job.inspection ? ' · inspection' : ''}
+                          {totalChargeMins(job) > 0 ? ` · charged ${fmtChargeDur(totalChargeMins(job))}` : ''}
                           {job.failedJob && status !== 'failed' ? ' · failed job' : ''}
                           {tollTotal(job) > 0 ? ` · tolls ${money(tollTotal(job))}` : ''}
                           {abortNote(job)}

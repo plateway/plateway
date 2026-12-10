@@ -97,6 +97,7 @@ const paths: Record<string, ReactNode> = {
       <path d="M8.5 12.5l2.5 2.5 5-5.5" />
     </>
   ),
+  bolt: <path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z" />,
 };
 
 export function Icon({ name, size = 18 }: { name: keyof typeof paths; size?: number }) {

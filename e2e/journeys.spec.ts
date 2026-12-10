@@ -1744,3 +1744,79 @@ test('job card buttons: text by default, or compact icon tiles from Settings', a
   await expect(card.locator('.photos-row')).toBeVisible();
   await expect(card.getByRole('button', { name: 'Mark as done' })).toBeVisible();
 });
+
+test('EV charging: check in with GPS, adjust start time, view on map and total charge time in History', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 54.9023, longitude: -1.5309 });
+  await open(page);
+  await setDay(page);
+  await page.getByLabel('Start from').fill('TS1 1EG');
+  await addJob(page, page, 'TS17 0EY', 'TS1 1EG', '12000999');
+
+  const card = page.locator('.job').first();
+  const evPill = card.getByRole('button', { name: /^EV charging for job 1 #12000999/ });
+  await expect(evPill).toContainText('EV charge');
+  await evPill.click();
+
+  const dlg = page.getByRole('dialog', { name: 'EV Charging' });
+  await expect(dlg).toBeVisible();
+  await dlg.getByRole('button', { name: /Start charge now/ }).click();
+
+  // Live timer starts and GPS check-in spot resolves.
+  await expect(dlg.locator('.charge-timer')).toBeVisible();
+  await expect(dlg.locator('.charge-live-loc')).toContainText(/NE\d+ \d[A-Z]{2}/, { timeout: 30_000 });
+
+  // Adjust check-in start time to 20 minutes earlier (if driver plugged in before opening the app).
+  const startInput = dlg.getByLabel('Check-in start time');
+  const before = await startInput.inputValue();
+  const [bh, bm] = before.split(':').map(Number);
+  const totalMins = bh * 60 + bm;
+  const shifted = totalMins >= 20 ? totalMins - 20 : 0;
+  const earlierStr = `${String(Math.floor(shifted / 60)).padStart(2, '0')}:${String(shifted % 60).padStart(2, '0')}`;
+  await startInput.fill(earlierStr);
+  if (totalMins >= 20) {
+    await expect(dlg.locator('.charge-timer')).toContainText(/^00:2[01]:/);
+  }
+
+  // Show the check-in pin on the map while charging.
+  await dlg.getByRole('button', { name: 'Show map' }).click();
+  await expect(dlg.locator('.charge-map[data-ready=true]')).toBeVisible({ timeout: 30_000 });
+  await fitsScreen(page, 'ev charge live');
+  await shot(page, '95-ev-charge-live');
+
+  // End the charge, add a note, and type charging pay.
+  await dlg.getByRole('button', { name: 'End charge now' }).click();
+  await expect(dlg.locator('.charge-stops .charge-stop')).toHaveCount(1);
+  await dlg.getByLabel('Note for charge stop 1').fill('InstaVolt · 20% to 80%');
+  await dlg.getByLabel('Charging pay (£)').fill('12.50');
+
+  // Log a second earlier charge (defaults to 30 min) so total charge time sums both stops.
+  await dlg.getByRole('button', { name: 'Log an earlier charge' }).click();
+  await expect(dlg.locator('.charge-stops .charge-stop')).toHaveCount(2);
+  await dlg.getByRole('button', { name: 'Done', exact: true }).click();
+
+  // Card pill updates to Charged and pay includes £12.50.
+  await expect(evPill).toContainText(/^Charged /);
+  await expect(card.locator('.job-pay')).toContainText('£32.50');
+
+  // History shows total charge time in the summary band, on the job row, and with an interactive map inside the job editor.
+  await tab(page, 'History');
+  await expect(page.locator('.band')).toContainText(/charging/);
+  const row = page.locator('.hjob').filter({ hasText: '#12000999' });
+  await expect(row).toContainText(/charged /);
+  await expect(row).toContainText('£32.50');
+  await row.click();
+
+  const hist = page.locator('.charge-hist');
+  await expect(hist).toContainText('Total');
+  await hist.getByRole('button', { name: 'Show map' }).first().click();
+  await expect(hist.locator('.charge-map[data-ready=true]')).toBeVisible({ timeout: 30_000 });
+  await fitsScreen(page, 'ev charge history');
+  await hist.scrollIntoViewIfNeeded();
+  await shot(page, '96-ev-charge-history');
+
+  // Everything persists across a reload.
+  await page.reload();
+  await tab(page, 'History');
+  await expect(page.locator('.hjob').filter({ hasText: '#12000999' })).toContainText(/charged /);
+});

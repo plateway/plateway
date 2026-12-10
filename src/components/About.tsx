@@ -41,7 +41,7 @@ export function AboutDialog() {
 
         <h3>What is sent to work out routes</h3>
         <ul>
-          <li>Postcodes, and your location if you tap "Use my location", go to postcodes.io to find where they are.</li>
+          <li>Postcodes, and your location if you tap "Use my location" or check in for EV charging, go to postcodes.io to find where they are.</li>
           <li>The points of your day go to the OSRM road routing servers (run by the OSRM project and FOSSGIS) and, in Solo mode, to Transitous for buses and trains.</li>
           <li>Map pictures come from OpenFreeMap. When the map shows where you are, your location itself is not sent anywhere; only the map pictures for that area are fetched.</li>
         </ul>

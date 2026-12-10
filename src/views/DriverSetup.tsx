@@ -13,6 +13,8 @@ import type { DriverPlan, Job } from '../lib/types';
 import { dayOf, uid, useStore } from '../store';
 import { Seeking } from '../components/Seeking';
 import { PhotosRow } from '../components/JobPhotos';
+import { ChargePill } from '../components/ChargeSheet';
+import { fmtChargeDur, totalChargeMins } from '../lib/charging';
 
 type Props = {
   places: Places;
@@ -374,6 +376,7 @@ export function DriverSetup({ places, placesError, solo, lift, onImport }: Props
                         {job.settledAt && job.date && todayLondon(job.settledAt) !== job.date ? ` ${fmtDate(todayLondon(job.settledAt))}` : ''}
                         {job.settledAt ? ` ${fmtTime(job.settledAt)}` : ''}
                         {job.ref ? ` · #${job.ref}` : ''}
+                        {totalChargeMins(job) > 0 ? ` · charged ${fmtChargeDur(totalChargeMins(job))}` : ''}
                         {job.status === 'done' && job.failedJob ? ' · failed job' : ''}
                         {abortNote(job)}
                         {job.status === 'failed' && job.vmoAt == null ? ' · VMO not in' : ''}
@@ -454,6 +457,7 @@ export function DriverSetup({ places, placesError, solo, lift, onImport }: Props
                     <button type="button" className={`tag toggle-tag${job.carryover ? ' good' : ''}`} aria-pressed={job.carryover} onClick={() => setCarryover(job.id, !job.carryover)}>
                       {job.carryover ? 'Carryover: going home with you' : 'Mark as carryover'}
                     </button>
+                    <ChargePill job={job} no={i + 1} />
                     {!iconCards && (
                       <>
                         <button type="button" className={`tag toggle-tag${job.inspection ? ' good' : ''}`} aria-pressed={!!job.inspection} onClick={() => patch(job.id, { inspection: !job.inspection })}>

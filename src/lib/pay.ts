@@ -1,3 +1,4 @@
+import { finishedChargeMins } from './charging';
 import { addDays, fmtTime, londonToEpoch, todayLondon } from './time';
 import type { Job } from './types';
 
@@ -16,10 +17,12 @@ export type Rates = {
   /** The usual bonus offered on top of the move for an aborted job. The driver types the actual figure. */
   failedMin: number;
   failedMax: number;
+  /** Optional pounds per hour paid while charging an EV. 0 means leave blank until typed on a job. */
+  chargePerHour?: number;
 };
 
 /** Checked against a real job: 221 miles paid £52.20, which is £20 + 161 miles × 20p. */
-export const DEFAULT_RATES: Rates = { perMove: 20, includedMiles: 60, perMileAfter: 0.2, inspection: 8, failedMin: 10, failedMax: 35 };
+export const DEFAULT_RATES: Rates = { perMove: 20, includedMiles: 60, perMileAfter: 0.2, inspection: 8, failedMin: 10, failedMax: 35, chargePerHour: 0 };
 
 export type PayLine = { label: string; amount: number };
 
@@ -45,19 +48,30 @@ export function abortNote(job: Job): string {
   return code === job.ref ? '' : ` · abort #${code}`;
 }
 
+/** EV charging pay on a job: what the driver typed, else completed charge minutes × hourly rate (when set). */
+export function chargePayFor(job: Pick<Job, 'charges' | 'chargePay'>, rates: Rates): number {
+  if (job.chargePay != null) return pence(job.chargePay);
+  const perHour = rates.chargePerHour ?? 0;
+  if (!(perHour > 0)) return 0;
+  const mins = finishedChargeMins(job);
+  return mins > 0 ? pence((mins / 60) * perHour) : 0;
+}
+
 /** Pays a job at the rate it was settled at, or at the current rate if it is still to do. */
 export function payFor(job: Job, current: Rates): Pay {
   const rates = job.rates ?? current;
+  const chargeAmt = chargePayFor(job, rates);
+  const chargeLine: PayLine[] = chargeAmt ? [{ label: 'EV charging', amount: chargeAmt }] : [];
   const extra: PayLine[] = job.extraPay ? [{ label: 'Other', amount: job.extraPay }] : [];
   const finish = (lines: PayLine[], waiting?: Pay['waiting']): Pay => ({ lines, total: pence(lines.reduce((s, l) => s + l.amount, 0)), waiting });
 
   // An aborted job pays the move and any bonus offered, but never the inspection or miles.
   if (job.status === 'failed') {
     const bonus: PayLine[] = job.failedPay ? [{ label: 'Bonus', amount: job.failedPay }] : [];
-    return finish([{ label: 'Move', amount: rates.perMove }, ...bonus, ...extra]);
+    return finish([{ label: 'Move', amount: rates.perMove }, ...bonus, ...chargeLine, ...extra]);
   }
   // A carryover is paid when the car is delivered, not on the day it goes home.
-  if (job.carryover) return finish(extra, 'carryover');
+  if (job.carryover) return finish([...chargeLine, ...extra], 'carryover');
 
 
   const lines: PayLine[] = [{ label: 'Move', amount: rates.perMove }];
@@ -69,7 +83,7 @@ export function payFor(job: Job, current: Rates): Pay {
   if (job.inspection) lines.push({ label: 'Inspection', amount: rates.inspection });
   // A failed job that is completed this time pays its bonus on top.
   if (job.failedJob && job.failedPay) lines.push({ label: 'Failed job bonus', amount: job.failedPay });
-  return finish([...lines, ...extra], miles == null ? 'miles' : undefined);
+  return finish([...lines, ...chargeLine, ...extra], miles == null ? 'miles' : undefined);
 }
 
 export function money(n: number): string {
