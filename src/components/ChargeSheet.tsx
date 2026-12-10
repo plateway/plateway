@@ -209,11 +209,13 @@ export function ChargePill({ job, no }: { job: Job; no: number }) {
 /** Full check-in / check-out sheet for EV charging on one job. */
 export function ChargeDialog({ jobId, no, onClose }: { jobId: string; no?: number; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const startTimeInput = useRef<HTMLInputElement>(null);
   const job = useStore((s) => s.driver.jobs.find((j) => j.id === jobId));
   const updateJob = useStore((s) => s.updateJob);
   const [locatingId, setLocatingId] = useState<string | null>(null);
   const [gpsError, setGpsError] = useState('');
   const [liveMap, setLiveMap] = useState(false);
+  const [focusStart, setFocusStart] = useState(false);
 
   useEffect(() => {
     dialog.current?.showModal();
@@ -221,6 +223,13 @@ export function ChargeDialog({ jobId, no, onClose }: { jobId: string; no?: numbe
 
   const live = job ? activeCharge(job) : undefined;
   const now = useNow(!!live, 1000);
+
+  useEffect(() => {
+    if (focusStart && live && startTimeInput.current) {
+      startTimeInput.current.focus();
+      setFocusStart(false);
+    }
+  }, [focusStart, live?.id]);
 
   if (!job) return null;
 
@@ -268,7 +277,14 @@ export function ChargeDialog({ jobId, no, onClose }: { jobId: string; no?: numbe
     toast(`Charge saved · ${fmtChargeDur(mins)}`);
   };
 
-  const addEarlier = () => {
+  const startEarlier = () => {
+    const stop: ChargeStop = { id: uid(), startAt: Date.now() - 15 * MIN };
+    saveStops([...stops, stop]);
+    captureLocation(stop.id);
+    setFocusStart(true);
+  };
+
+  const addCompleted = () => {
     const endAt = Date.now();
     const stop: ChargeStop = { id: uid(), startAt: endAt - 30 * MIN, endAt };
     saveStops([...stops, stop]);
@@ -302,6 +318,7 @@ export function ChargeDialog({ jobId, no, onClose }: { jobId: string; no?: numbe
               <label className="charge-start-edit">
                 <span>Started at</span>
                 <input
+                  ref={startTimeInput}
                   type="time"
                   aria-label="Check-in start time"
                   value={fmtTime(live.startAt)}
@@ -348,8 +365,11 @@ export function ChargeDialog({ jobId, no, onClose }: { jobId: string; no?: numbe
                 <small>Records check-in time &amp; GPS location (you can adjust start time anytime)</small>
               </span>
             </button>
-            <button type="button" className="btn soft wide" onClick={addEarlier}>
-              <Icon name="plus" size={16} /> Log an earlier charge
+            <button type="button" className="btn soft wide" onClick={startEarlier}>
+              <Icon name="plus" size={16} /> Log an earlier start
+            </button>
+            <button type="button" className="link charge-past-link" onClick={addCompleted}>
+              Already finished? Add a completed charge
             </button>
           </div>
         )}

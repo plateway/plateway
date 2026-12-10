@@ -1790,8 +1790,11 @@ test('EV charging: check in with GPS, adjust start time, view on map and total c
   await dlg.getByLabel('Note for charge stop 1').fill('InstaVolt · 20% to 80%');
   await dlg.getByLabel('Charging pay (£)').fill('12.50');
 
-  // Log a second earlier charge (defaults to 30 min) so total charge time sums both stops.
-  await dlg.getByRole('button', { name: 'Log an earlier charge' }).click();
+  // Log an earlier start leaves the charge open/live until End charge now is tapped.
+  await dlg.getByRole('button', { name: 'Log an earlier start' }).click();
+  await expect(dlg.locator('.charge-live')).toBeVisible();
+  await expect(dlg.locator('.charge-timer')).toContainText(/^00:15:/);
+  await dlg.getByRole('button', { name: 'End charge now' }).click();
   await expect(dlg.locator('.charge-stops .charge-stop')).toHaveCount(2);
   await dlg.getByRole('button', { name: 'Done', exact: true }).click();
 
