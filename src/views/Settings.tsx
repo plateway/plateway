@@ -5,7 +5,7 @@ import type { Places } from '../hooks';
 import { normPostcode } from '../lib/postcodes';
 import { openAbout } from '../components/About';
 import { money, PAY_WEEK } from '../lib/pay';
-import { useStore, type ActionLayout } from '../store';
+import { useStore, type ActionLayout, type CardButtons } from '../store';
 import { BackupBox, RatesDialog } from './History';
 import { ROLE_NAME } from './RoleChooser';
 
@@ -13,6 +13,11 @@ const LAYOUTS: { id: ActionLayout; label: string; note: string }[] = [
   { id: 'strip', label: 'In a strip', note: 'Side by side above the tabs. They never cover a job.' },
   { id: 'float', label: 'Floating', note: 'Stacked in the bottom right corner.' },
   { id: 'shrink', label: 'Floating, small while scrolling', note: 'Stacked in the corner, and shrink to round icons while you scroll.' },
+];
+
+const CARD_BUTTONS: { id: CardButtons; label: string }[] = [
+  { id: 'text', label: 'Text' },
+  { id: 'icons', label: 'Icons' },
 ];
 
 const AT_COLLECTION = ['15', '20', '25', '30'].map((id) => ({ id, label: `${id} min` }));
@@ -34,6 +39,8 @@ export function Settings({ places }: { places: Places }) {
   const rates = useStore((s) => s.rates);
   const layout = useStore((s) => s.actionLayout);
   const setLayout = useStore((s) => s.setActionLayout);
+  const cardButtons = useStore((s) => s.cardButtons);
+  const setCardButtons = useStore((s) => s.setCardButtons);
   const searchIcons = useStore((s) => s.searchIcons);
   const setSearchIcons = useStore((s) => s.setSearchIcons);
   const maxWalkMin = useStore((s) => s.maxWalkMin);
@@ -105,6 +112,17 @@ export function Settings({ places }: { places: Places }) {
                 </small>
               </span>
             </div>
+          </div>
+        </section>
+      )}
+
+      {driver && (
+        <section>
+          <h2>Job cards</h2>
+          <div className="set-card set-pad walk-set">
+            <span className="set-label">Inspection, address, toll, photos and done</span>
+            <Segmented label="Job card buttons" wide options={CARD_BUTTONS} value={cardButtons} onChange={setCardButtons} />
+            <p className="hint">{cardButtons === 'icons' ? 'Compact icon buttons along the bottom of each job card.' : 'Full text pills, Photos row and Mark as done bar.'}</p>
           </div>
         </section>
       )}

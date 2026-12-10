@@ -54,6 +54,8 @@ export type Role = 'driver' | 'lift';
 export type View = 'setup' | 'result' | 'history' | 'pay' | 'stats' | 'expenses' | 'settings';
 /** Where Screenshots and See route sit on the Plan screen: a strip above the tab bar, floating in the corner, or floating and shrinking while the list scrolls. */
 export type ActionLayout = 'strip' | 'float' | 'shrink';
+/** How inspection, exact address, toll, photos and mark as done appear on each job card. */
+export type CardButtons = 'text' | 'icons';
 
 type State = {
   role: Role;
@@ -87,6 +89,8 @@ type State = {
   setSearchIcons: (on: boolean) => void;
   actionLayout: ActionLayout;
   setActionLayout: (layout: ActionLayout) => void;
+  cardButtons: CardButtons;
+  setCardButtons: (style: CardButtons) => void;
   chooseRole: (role: Role) => void;
   switchRole: () => void;
   setView: (view: View) => void;
@@ -180,6 +184,8 @@ export const useStore = create<State>()(
       setSearchIcons: (on) => set({ searchIcons: on }),
       actionLayout: 'strip',
       setActionLayout: (actionLayout) => set({ actionLayout }),
+      cardButtons: 'text',
+      setCardButtons: (cardButtons) => set({ cardButtons }),
       setDriver: (patch) => set((s) => ({ driver: { ...s.driver, ...patch } })),
       setLift: (patch) => set((s) => ({ lift: { ...s.lift, ...patch } })),
       setNavApp: (navApp) => set({ navApp }),
@@ -257,7 +263,7 @@ export const useStore = create<State>()(
         }
         return s as State;
       },
-      partialize: (s) => ({ role: s.role, chosen: s.chosen, driver: s.driver, lift: s.lift, handoverMin: s.handoverMin, deliverMin: s.deliverMin, navApp: s.navApp, rates: s.rates, tollsUsed: s.tollsUsed, maxWalkMin: s.maxWalkMin, dayLogs: s.dayLogs, searchIcons: s.searchIcons, actionLayout: s.actionLayout }),
+      partialize: (s) => ({ role: s.role, chosen: s.chosen, driver: s.driver, lift: s.lift, handoverMin: s.handoverMin, deliverMin: s.deliverMin, navApp: s.navApp, rates: s.rates, tollsUsed: s.tollsUsed, maxWalkMin: s.maxWalkMin, dayLogs: s.dayLogs, searchIcons: s.searchIcons, actionLayout: s.actionLayout, cardButtons: s.cardButtons }),
     },
   ),
 );

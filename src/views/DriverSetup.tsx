@@ -167,6 +167,7 @@ export function DriverSetup({ places, placesError, solo, lift, onImport }: Props
   const [editing, setEditing] = useState<string | null>(null);
   const [removing, setRemoving] = useState<{ job: Job; name: string } | null>(null);
   const setStatus = useStore((s) => s.setStatus);
+  const iconCards = useStore((s) => s.cardButtons) === 'icons';
   const [openDone, setOpenDone] = useState<string | null>(null);
 
   const day = dayOf(all);
@@ -383,8 +384,12 @@ export function DriverSetup({ places, placesError, solo, lift, onImport }: Props
                 </li>
               );
             }
+            const hasSpot = !!(spotOf(job, 'collect') || spotOf(job, 'deliver'));
+            const tollTotal = (job.tolls ?? []).reduce((sum, t) => sum + t.amount, 0);
+            const hasTolls = !!(job.tolls?.length);
+            const inspectText = Number.isInteger(rates.inspection) ? `+£${rates.inspection}` : `+${money(rates.inspection)}`;
             return (
-              <li key={job.id} className={`job${job.status ? ' settled' : ''}`}>
+              <li key={job.id} className={`job${job.status ? ' settled' : ''}${iconCards ? ' icon-mode' : ''}`}>
                 <RouteThumb coords={leg?.coords} label={String(i + 1)} />
                 <div className="job-main">
                   <div className="job-h">
@@ -449,22 +454,26 @@ export function DriverSetup({ places, placesError, solo, lift, onImport }: Props
                     <button type="button" className={`tag toggle-tag${job.carryover ? ' good' : ''}`} aria-pressed={job.carryover} onClick={() => setCarryover(job.id, !job.carryover)}>
                       {job.carryover ? 'Carryover: going home with you' : 'Mark as carryover'}
                     </button>
-                    <button type="button" className={`tag toggle-tag${job.inspection ? ' good' : ''}`} aria-pressed={!!job.inspection} onClick={() => patch(job.id, { inspection: !job.inspection })}>
-                      {job.inspection ? `Inspection +${money(rates.inspection)}` : 'Inspection?'}
-                    </button>
-                    {!job.status &&
-                      (spotOf(job, 'collect') || spotOf(job, 'deliver') ? (
-                        <span className="tag good">Exact address</span>
-                      ) : (
-                        <button type="button" className="tag add" onClick={() => setEditing(job.id)} aria-label={`Add the exact address for job ${i + 1}`}>
-                          + Exact address
+                    {!iconCards && (
+                      <>
+                        <button type="button" className={`tag toggle-tag${job.inspection ? ' good' : ''}`} aria-pressed={!!job.inspection} onClick={() => patch(job.id, { inspection: !job.inspection })}>
+                          {job.inspection ? `Inspection +${money(rates.inspection)}` : 'Inspection?'}
                         </button>
-                      ))}
-                    {(job.tolls ?? []).map((t) => (
-                      <span key={t.key} className="tag toll">
-                        {t.name} {money(t.amount)}
-                      </span>
-                    ))}
+                        {!job.status &&
+                          (hasSpot ? (
+                            <span className="tag good">Exact address</span>
+                          ) : (
+                            <button type="button" className="tag add" onClick={() => setEditing(job.id)} aria-label={`Add the exact address for job ${i + 1}`}>
+                              + Exact address
+                            </button>
+                          ))}
+                        {(job.tolls ?? []).map((t) => (
+                          <span key={t.key} className="tag toll">
+                            {t.name} {money(t.amount)}
+                          </span>
+                        ))}
+                      </>
+                    )}
                     {offeredTolls(job).map((id) => (
                       <span key={id} className="tag-pair">
                         <button type="button" className="tag add" onClick={() => addRouteToll(job, id)} aria-label={`Add the ${tollById(id)?.name} toll to job ${i + 1}`}>
@@ -475,23 +484,27 @@ export function DriverSetup({ places, placesError, solo, lift, onImport }: Props
                         </button>
                       </span>
                     ))}
-                    {!job.tolls?.length && !offeredTolls(job).length && (
+                    {!iconCards && !hasTolls && !offeredTolls(job).length && (
                       <button type="button" className="tag add" onClick={() => setEditing(job.id)} aria-label={`Add a toll to job ${i + 1}`}>
                         + Toll
                       </button>
                     )}
                     {job.failedJob && <span className="tag fj">Failed job{job.failedPay ? ` +${money(job.failedPay)}` : ''}</span>}
                   </div>
-                  <PhotosRow job={job} no={i + 1} />
-                  {job.status === 'failed' ? (
-                    <button type="button" className="done-row failed" onClick={() => setStatus(job.id, undefined)} aria-label={`Job ${i + 1} is aborted. Tap to put it back to do`}>
-                      <Icon name="x" size={16} /> Aborted · {money(pay.total)}{abortNote(job)}{job.vmoAt == null ? ' · VMO not in' : ''}
-                      <em>Undo</em>
-                    </button>
-                  ) : (
-                    <button type="button" className={`done-row${job.status === 'done' ? ' on' : ''}`} aria-pressed={job.status === 'done'} onClick={() => setStatus(job.id, job.status === 'done' ? undefined : 'done')}>
-                      <Icon name="check" size={16} /> {job.status === 'done' ? 'Done' : 'Mark as done'}
-                    </button>
+                  {!iconCards && (
+                    <>
+                      <PhotosRow job={job} no={i + 1} />
+                      {job.status === 'failed' ? (
+                        <button type="button" className="done-row failed" onClick={() => setStatus(job.id, undefined)} aria-label={`Job ${i + 1} is aborted. Tap to put it back to do`}>
+                          <Icon name="x" size={16} /> Aborted · {money(pay.total)}{abortNote(job)}{job.vmoAt == null ? ' · VMO not in' : ''}
+                          <em>Undo</em>
+                        </button>
+                      ) : (
+                        <button type="button" className={`done-row${job.status === 'done' ? ' on' : ''}`} aria-pressed={job.status === 'done'} onClick={() => setStatus(job.id, job.status === 'done' ? undefined : 'done')}>
+                          <Icon name="check" size={16} /> {job.status === 'done' ? 'Done' : 'Mark as done'}
+                        </button>
+                      )}
+                    </>
                   )}
                 </div>
                 <div className="job-acts">
@@ -509,6 +522,63 @@ export function DriverSetup({ places, placesError, solo, lift, onImport }: Props
                     <Icon name="x" size={16} />
                   </button>
                 </div>
+                {iconCards && (
+                  <>
+                    <div className={`job-dock${job.status === 'failed' ? ' four' : ''}`}>
+                      <button
+                        type="button"
+                        className={`job-dock-btn${job.inspection ? ' on-green' : ''}`}
+                        aria-pressed={!!job.inspection}
+                        aria-label={job.inspection ? `Inspection included, +${money(rates.inspection)}` : `Inspection for job ${i + 1}`}
+                        title={job.inspection ? `Inspection +${money(rates.inspection)}` : 'Inspection?'}
+                        onClick={() => patch(job.id, { inspection: !job.inspection })}
+                      >
+                        <Icon name="inspect" size={17} />
+                        <span className="num">{job.inspection ? inspectText : 'Inspect'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`job-dock-btn${hasSpot ? ' on-green' : ''}`}
+                        aria-label={hasSpot ? `Edit exact address for job ${i + 1}` : `Add the exact address for job ${i + 1}`}
+                        title={hasSpot ? 'Exact address set' : 'Add exact address'}
+                        onClick={() => setEditing(job.id)}
+                      >
+                        <Icon name="pin" size={17} />
+                        <span>{hasSpot ? 'Pinned' : 'Address'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`job-dock-btn${hasTolls ? ' on-blue' : ''}`}
+                        aria-label={hasTolls ? `Tolls ${money(tollTotal)} on job ${i + 1}. Edit` : `Add a toll to job ${i + 1}`}
+                        title={hasTolls ? (job.tolls ?? []).map((t) => `${t.name} ${money(t.amount)}`).join(', ') : 'Add a toll'}
+                        onClick={() => setEditing(job.id)}
+                      >
+                        <Icon name="toll" size={17} />
+                        <span className="num">{hasTolls ? money(tollTotal) : 'Toll'}</span>
+                      </button>
+                      <PhotosRow job={job} no={i + 1} compact />
+                      {job.status !== 'failed' && (
+                        <button
+                          type="button"
+                          className={`job-dock-btn solid done-tile${job.status === 'done' ? ' on-done' : ''}`}
+                          aria-pressed={job.status === 'done'}
+                          aria-label={job.status === 'done' ? `Job ${i + 1} is done. Tap to undo` : `Mark job ${i + 1} as done`}
+                          title={job.status === 'done' ? 'Done' : 'Mark as done'}
+                          onClick={() => setStatus(job.id, job.status === 'done' ? undefined : 'done')}
+                        >
+                          <Icon name="doneCircle" size={17} />
+                          <span>Done</span>
+                        </button>
+                      )}
+                    </div>
+                    {job.status === 'failed' && (
+                      <button type="button" className="done-row failed job-dock-failed" onClick={() => setStatus(job.id, undefined)} aria-label={`Job ${i + 1} is aborted. Tap to put it back to do`}>
+                        <Icon name="x" size={16} /> Aborted · {money(pay.total)}{abortNote(job)}{job.vmoAt == null ? ' · VMO not in' : ''}
+                        <em>Undo</em>
+                      </button>
+                    )}
+                  </>
+                )}
               </li>
             );
           })}

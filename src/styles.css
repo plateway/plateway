@@ -4281,3 +4281,108 @@ label.set-row {
 .photos-dialog .dialog-foot .btn {
   flex: 1;
 }
+
+/* Job card icon dock (compact tiles with short captions) */
+.job.icon-mode {
+  flex-wrap: wrap;
+}
+.job.icon-mode .job-acts {
+  gap: 2px;
+}
+.job.icon-mode .job-acts .icon-btn.small {
+  height: 34px;
+}
+.job.icon-mode .acts-sep {
+  margin: 5px 0;
+}
+.job-dock {
+  flex: 0 0 100%;
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+  padding-top: 9px;
+  border-top: 1px solid #e8e8e4;
+}
+.job-dock.four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.job-dock-btn {
+  position: relative;
+  min-height: 50px;
+  padding: 5px 2px 6px;
+  border-radius: 11px;
+  background: #fff;
+  border: 1.5px dashed #cfcfca;
+  color: var(--ink2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  overflow: hidden;
+  transition: background 120ms, border-color 120ms, color 120ms;
+}
+.job-dock-btn > span:not(.dock-prog) {
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.1;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 2px;
+}
+.job-dock-btn.solid {
+  border-style: solid;
+  border-color: #d8d8d4;
+  color: var(--ink);
+}
+.job-dock-btn.on-green {
+  border-style: solid;
+  border-color: var(--green);
+  background: var(--green-s);
+  color: var(--green-ink);
+}
+.job-dock-btn.on-blue {
+  border-style: solid;
+  border-color: var(--blue);
+  background: var(--blue-s);
+  color: var(--blue-ink);
+}
+.job-dock-btn.on-photos {
+  border-style: solid;
+  border-color: var(--ink);
+  background: #fff;
+  color: var(--ink);
+}
+.job-dock-btn.on-done {
+  border-style: solid;
+  border-color: var(--green);
+  background: var(--green);
+  color: #fff;
+}
+.dock-prog {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: #e4e4e1;
+}
+.dock-prog i {
+  display: block;
+  height: 100%;
+  background: var(--green);
+}
+.job-dock-failed {
+  flex: 0 0 100%;
+  margin-top: 0;
+}
+.job.settled.icon-mode > .job-dock,
+.job.settled.icon-mode > .job-dock-failed {
+  opacity: 1;
+}
+.job.settled.icon-mode > .job-dock > :not(.done-tile) {
+  opacity: 0.55;
+}

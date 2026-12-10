@@ -1654,3 +1654,93 @@ test('stats: miles and hours by day, week and month, split by how you travelled'
   await page.getByRole('button', { name: 'Earlier day' }).click();
   await expect(page.getByText('No jobs marked done on this day.', { exact: false })).toBeVisible();
 });
+
+test('job card buttons: text by default, or compact icon tiles from Settings', async ({ page }) => {
+  const img = 'public/icon-512.png';
+  await open(page);
+  await setDay(page);
+  await page.getByLabel('Start from').fill('TS1 1EG');
+  await addJob(page, page, 'TS17 0EY', 'TS1 1EG', '12000888');
+
+  // Default is Text: full pills, Photos row, and Mark as done bar.
+  const card = page.locator('.job').first();
+  await expect(card.getByRole('button', { name: 'Inspection?' })).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Add the exact address for job 1' })).toContainText('+ Exact address');
+  await expect(card.getByRole('button', { name: 'Add a toll to job 1' })).toContainText('+ Toll');
+  await expect(card.locator('.photos-row')).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Mark as done' })).toBeVisible();
+  await expect(card.locator('.job-dock')).toHaveCount(0);
+
+  // Settings shows Text selected by default; switching to Icons persists after a reload.
+  await tab(page, 'Settings');
+  const group = page.getByRole('group', { name: 'Job card buttons' });
+  await expect(group.getByRole('button', { name: 'Text', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await group.getByRole('button', { name: 'Icons', exact: true }).click();
+  await expect(group.getByRole('button', { name: 'Icons', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await group.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await fitsScreen(page, 'job card buttons setting');
+  await shot(page, '92-card-buttons-setting');
+
+  await page.reload();
+  await tab(page, 'Settings');
+  await expect(page.getByRole('group', { name: 'Job card buttons' }).getByRole('button', { name: 'Icons', exact: true })).toHaveAttribute('aria-pressed', 'true');
+
+  // On Plan, the 5 icon tiles replace the text pills, Photos row, and Mark as done bar.
+  await tab(page, 'Plan');
+  const dock = card.locator('.job-dock');
+  await expect(dock).toBeVisible();
+  await expect(dock.locator('.job-dock-btn')).toHaveCount(5);
+  await expect(card.locator('.photos-row')).toHaveCount(0);
+  await expect(card.locator('.done-row')).toHaveCount(0);
+  await fitsScreen(page, 'job card icon mode');
+  await card.scrollIntoViewIfNeeded();
+  await shot(page, '93-card-icons');
+
+  // Inspection toggles on and shows the inspection bonus.
+  const inspectBtn = dock.getByRole('button', { name: /Inspection/ });
+  await inspectBtn.click();
+  await expect(inspectBtn).toHaveAttribute('aria-pressed', 'true');
+  await expect(inspectBtn).toContainText('+£8');
+
+  // Toll opens edit; adding a toll shows the amount on the blue Toll tile.
+  await dock.getByRole('button', { name: 'Add a toll to job 1' }).click();
+  await page.getByRole('button', { name: '+ Add a toll' }).click();
+  await page.getByLabel('Another toll').fill('Tyne Tunnel');
+  await page.getByLabel('Price (£)').fill('2.40');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByRole('button', { name: 'Save job' }).click();
+  await expect(dock.getByRole('button', { name: /Tolls £2\.40/ })).toContainText('£2.40');
+
+  // Photos tile opens the walkaround dialog and updates to 1/24 with progress bar.
+  const photosBtn = dock.getByRole('button', { name: /^Photos for job 1 #12000888/ });
+  await photosBtn.click();
+  const dlg = page.getByRole('dialog', { name: '#12000888' });
+  const chooser = page.waitForEvent('filechooser');
+  await dlg.getByRole('button', { name: /^Next: Number plate/ }).click();
+  await (await chooser).setFiles(img);
+  await expect(dlg.getByRole('button', { name: 'Number plate: taken. Open it' })).toBeVisible();
+  await dlg.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(photosBtn).toContainText('1/24');
+  await expect(photosBtn.locator('.dock-prog')).toBeVisible();
+
+  await fitsScreen(page, 'job card icons active');
+  await card.scrollIntoViewIfNeeded();
+  await shot(page, '94-card-icons-active');
+
+  // Done marks the job finished, and reopening lets you undo from the green Done tile.
+  await dock.getByRole('button', { name: 'Mark job 1 as done' }).click();
+  await expect(page.locator('.done-line')).toHaveCount(1);
+  await page.locator('.done-line button').click();
+  const doneTile = page.locator('.job.settled.icon-mode .done-tile');
+  await expect(doneTile).toHaveAttribute('aria-pressed', 'true');
+  await doneTile.click();
+  await expect(page.locator('.done-line')).toHaveCount(0);
+
+  // Switching back to Text restores the text layout.
+  await tab(page, 'Settings');
+  await page.getByRole('group', { name: 'Job card buttons' }).getByRole('button', { name: 'Text', exact: true }).click();
+  await tab(page, 'Plan');
+  await expect(card.locator('.job-dock')).toHaveCount(0);
+  await expect(card.locator('.photos-row')).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Mark as done' })).toBeVisible();
+});

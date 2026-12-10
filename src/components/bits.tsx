@@ -75,6 +75,28 @@ const paths: Record<string, ReactNode> = {
   ),
   home: <path d="M4 11l8-7 8 7v9h-5v-6h-6v6H4z" />,
   chev: <path d="M9 6l6 6-6 6" />,
+  inspect: (
+    <>
+      <rect x="8" y="2.5" width="8" height="3.5" rx="1" />
+      <path d="M16 4h2a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+      <path d="M9 13.5l2 2 4-4.5" />
+    </>
+  ),
+  toll: (
+    <>
+      <path d="M2 20h20" />
+      <path d="M2.5 9h7.5" />
+      <rect x="3.5" y="9" width="5.5" height="11" rx="1" />
+      <path d="M9 12.5L21 5.5" />
+      <path d="M19.5 14v6" />
+    </>
+  ),
+  doneCircle: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M8.5 12.5l2.5 2.5 5-5.5" />
+    </>
+  ),
 };
 
 export function Icon({ name, size = 18 }: { name: keyof typeof paths; size?: number }) {

@@ -38,15 +38,41 @@ function ordered(photos: Photo[]) {
 }
 
 /** The row on a job card: how many photos, what is still to take, and the way in. */
-export function PhotosRow({ job, no }: { job: Job; no: number }) {
+export function PhotosRow({ job, no, compact }: { job: Job; no: number; compact?: boolean }) {
   const photos = usePhotos(job.id);
   const [open, setOpen] = useState(false);
   const guided = NEEDED.filter((s) => photos?.some((p) => p.slot === s.id)).length;
   const extra = photos?.filter((p) => p.slot === 'extra').length ?? 0;
   const missing = NEEDED.filter((s) => !photos?.some((p) => p.slot === s.id));
+  const aria = `Photos for job ${no}${job.ref ? ` #${job.ref}` : ''}: ${guided} of ${NEEDED.length} guided shots${extra ? `, ${extra} extra` : ''}`;
+  if (compact) {
+    const count = photos?.length ?? 0;
+    const allGuided = guided >= NEEDED.length;
+    const text = count ? (guided > 0 ? `${guided}/${NEEDED.length}` : `${extra} pic${extra === 1 ? '' : 's'}`) : 'Photos';
+    return (
+      <>
+        <button
+          type="button"
+          className={`job-dock-btn solid${allGuided ? ' on-green' : count ? ' on-photos' : ''}`}
+          onClick={() => setOpen(true)}
+          aria-label={aria}
+          title={count ? `Photos: ${guided} of ${NEEDED.length}${extra ? ` · ${extra} extra` : ''}` : 'Photos'}
+        >
+          <Icon name="camera" size={17} />
+          <span className="num">{text}</span>
+          {count > 0 && (
+            <span className="dock-prog" aria-hidden="true">
+              <i style={{ width: `${Math.min(100, (guided / NEEDED.length) * 100)}%` }} />
+            </span>
+          )}
+        </button>
+        {open && <PhotosDialog job={job} no={no} onClose={() => setOpen(false)} />}
+      </>
+    );
+  }
   return (
     <>
-      <button type="button" className="photos-row" onClick={() => setOpen(true)} aria-label={`Photos for job ${no}${job.ref ? ` #${job.ref}` : ''}: ${guided} of ${NEEDED.length} guided shots${extra ? `, ${extra} extra` : ''}`}>
+      <button type="button" className="photos-row" onClick={() => setOpen(true)} aria-label={aria}>
         <span className="photos-row-h">
           <Icon name="camera" size={17} /> Photos
           <em className="num">
