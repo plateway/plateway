@@ -1,5 +1,6 @@
 import { finishedChargeMins } from './charging';
 import { addDays, fmtTime, londonToEpoch, todayLondon } from './time';
+import { tollTotal } from './tolls';
 import type { Job } from './types';
 
 /**
@@ -19,10 +20,19 @@ export type Rates = {
   failedMax: number;
   /** Optional pounds per hour paid while charging an EV. 0 means leave blank until typed on a job. */
   chargePerHour?: number;
+  /** Weekly administration charge deducted from each pay statement. */
+  adminFee?: number;
+  /** Weekly insurance premium deducted from each pay statement. */
+  insuranceFee?: number;
 };
 
-/** Checked against a real job: 221 miles paid £52.20, which is £20 + 161 miles × 20p. */
-export const DEFAULT_RATES: Rates = { perMove: 20, includedMiles: 60, perMileAfter: 0.2, inspection: 8, failedMin: 10, failedMax: 35, chargePerHour: 0 };
+/** Checked against a real statement: £20/move, 20p/mi over 60 (whole miles), £8 inspection, £5 admin + £6.50 insurance/wk. */
+export const DEFAULT_RATES: Rates = { perMove: 20, includedMiles: 60, perMileAfter: 0.2, inspection: 8, failedMin: 10, failedMax: 35, chargePerHour: 0, adminFee: 5, insuranceFee: 6.5 };
+
+/** Weekly fixed deductions (admin + insurance) taken off a pay statement. */
+export function weeklyDeductions(rates: Rates): number {
+  return pence((rates.adminFee ?? 0) + (rates.insuranceFee ?? 0));
+}
 
 export type PayLine = { label: string; amount: number };
 
@@ -76,8 +86,9 @@ export function payFor(job: Job, current: Rates): Pay {
 
   const lines: PayLine[] = [{ label: 'Move', amount: rates.perMove }];
   const miles = paidMiles(job);
-  if (miles != null && miles > rates.includedMiles) {
-    const over = Math.round((miles - rates.includedMiles) * 10) / 10;
+  const billMiles = miles != null ? Math.round(miles) : null;
+  if (billMiles != null && billMiles > rates.includedMiles) {
+    const over = billMiles - rates.includedMiles;
     lines.push({ label: `${over} mi over ${rates.includedMiles}`, amount: pence(over * rates.perMileAfter) });
   }
   if (job.inspection) lines.push({ label: 'Inspection', amount: rates.inspection });
@@ -99,10 +110,9 @@ export function weekStart(date: string): string {
 }
 
 /**
- * Pay weeks. Jobs closed by 12:00 on a Thursday are paid on the Tuesday after;
- * a job closed later joins the next week's pay.
+ * Pay weeks: Friday through Thursday (week ending Thursday), paid the Tuesday after.
  */
-export const PAY_WEEK = { cutoffDay: 4, cutoffTime: '12:00', paidDaysAfter: 5 };
+export const PAY_WEEK = { cutoffDay: 4, cutoffTime: '23:59', paidDaysAfter: 5 };
 
 /** The Thursday whose noon cut-off a moment falls under, as YYYY-MM-DD. */
 export function payCutoff(ms: number): string {
@@ -203,4 +213,36 @@ export function totals(jobs: Job[], rates: Rates, all: Job[] = jobs): Totals {
   t.toCome = pence(t.toCome);
   t.miles = Math.round(t.miles * 10) / 10;
   return t;
+}
+
+export type WeekStatement = {
+  /** Pay from done and aborted jobs before tolls and weekly deductions. */
+  jobsEarned: number;
+  /** Tolls recorded on closed jobs in the week (paid on the statement as TOL/DR). */
+  tolls: number;
+  /** Weekly admin + insurance deductions (only applied when the week has closed jobs). */
+  deductions: number;
+  /** Estimated statement payout: jobsEarned + tolls - deductions. */
+  net: number;
+  /** Pay still to come from jobs not yet closed (including any tolls on them). */
+  toCome: number;
+};
+
+/** Weekly self-bill statement estimate: closed job pay + tolls − weekly admin and insurance fees. */
+export function weekStatement(jobs: Job[], rates: Rates, all: Job[] = jobs): WeekStatement {
+  const t = totals(jobs, rates, all);
+  let tolls = 0;
+  let tollsToCome = 0;
+  for (const job of jobs) {
+    if (deliveryOf(job, all)) continue;
+    const amt = tollTotal(job);
+    if (!amt) continue;
+    if (job.status === 'done' || job.status === 'failed') tolls += amt;
+    else tollsToCome += amt;
+  }
+  tolls = pence(tolls);
+  tollsToCome = pence(tollsToCome);
+  const deductions = t.done + t.failed > 0 ? weeklyDeductions(rates) : 0;
+  const net = pence(t.earned + tolls - deductions);
+  return { jobsEarned: t.earned, tolls, deductions, net, toCome: pence(t.toCome + tollsToCome) };
 }

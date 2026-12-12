@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon, Segmented, toast, Toggle } from '../components/bits';
-import { abortNote, carriedOverFrom, closedAt, deliveryOf, DEFAULT_RATES, money, paidMiles, payCutoff, payday, PAY_WEEK, payFor, payWeekOf, totals, type Rates } from '../lib/pay';
+import { abortNote, carriedOverFrom, closedAt, deliveryOf, DEFAULT_RATES, money, paidMiles, payCutoff, payday, PAY_WEEK, payFor, payWeekOf, totals, weeklyDeductions, weekStatement, type Rates } from '../lib/pay';
 import { addDays, fmtDate, fmtTime, londonToEpoch, todayLondon } from '../lib/time';
 import type { Job } from '../lib/types';
 import { TollsField } from '../components/TollsField';
@@ -64,7 +64,7 @@ function ClosedTimeField({ job }: { job: Job }) {
   const day = todayLondon(closed);
   const week = payWeekOf(job);
   const isCutoffDay = new Date(`${day}T12:00:00Z`).getUTCDay() === PAY_WEEK.cutoffDay;
-  const why = isCutoffDay ? (payCutoff(closed) === day ? `Before ${PAY_WEEK.cutoffTime} on the cut-off Thursday, so it counts this week.` : `After ${PAY_WEEK.cutoffTime} on the cut-off Thursday, so it joins the next week.`) : '';
+  const why = isCutoffDay && PAY_WEEK.cutoffTime !== '23:59' ? (payCutoff(closed) === day ? `Before ${PAY_WEEK.cutoffTime} on the cut-off Thursday, so it counts this week.` : `After ${PAY_WEEK.cutoffTime} on the cut-off Thursday, so it joins the next week.`) : '';
   return (
     <label className="mini">
       <span>{job.status === 'failed' ? 'Marked aborted at' : 'Marked done at'}{day !== job.date ? ` (${fmtDate(day)})` : ''}</span>
@@ -127,7 +127,9 @@ export function RatesDialog({ open, onClose }: { open: boolean; onClose: () => v
     if (!open && d.open) d.close();
   }, [open]);
   const set = (p: Partial<Rates>) => setDraft((r) => ({ ...r, ...p }));
-  const ok = [draft.perMove, draft.includedMiles, draft.perMileAfter, draft.inspection].every((n) => Number.isFinite(n) && n >= 0) && (draft.chargePerHour == null || (Number.isFinite(draft.chargePerHour) && draft.chargePerHour >= 0));
+  const ok =
+    [draft.perMove, draft.includedMiles, draft.perMileAfter, draft.inspection].every((n) => Number.isFinite(n) && n >= 0) &&
+    [draft.chargePerHour, draft.adminFee, draft.insuranceFee].every((n) => n == null || (Number.isFinite(n) && n >= 0));
   return (
     <dialog ref={ref} className="sheet-dialog" onClose={onClose} onClick={(e) => e.target === ref.current && onClose()} aria-labelledby="rates-title">
       <div className="dialog-body" key={round}>
@@ -138,6 +140,8 @@ export function RatesDialog({ open, onClose }: { open: boolean; onClose: () => v
           <NumField label="Miles covered by that" value={draft.includedMiles} onChange={(v) => set({ includedMiles: v ?? NaN })} />
           <NumField label="Each mile after (pence)" value={Math.round(draft.perMileAfter * 1000) / 10} onChange={(v) => set({ perMileAfter: v == null ? NaN : v / 100 })} />
           <NumField label="Inspection extra (£)" value={draft.inspection} onChange={(v) => set({ inspection: v ?? NaN })} />
+          <NumField label="Weekly admin fee (£)" value={draft.adminFee ?? 0} onChange={(v) => set({ adminFee: v ?? 0 })} />
+          <NumField label="Weekly insurance (£)" value={draft.insuranceFee ?? 0} onChange={(v) => set({ insuranceFee: v ?? 0 })} />
           <NumField label="EV charging (£/hr, optional)" value={draft.chargePerHour || undefined} placeholder="0" onChange={(v) => set({ chargePerHour: v ?? 0 })} hint="Leave blank to type per job" />
         </div>
         <p className="muted">An aborted job pays the move plus the bonus you type in, usually {money(rates.failedMin)} to {money(rates.failedMax)}. It doesn't pay the inspection or miles.</p>
@@ -181,7 +185,7 @@ function JobEditor({ job }: { job: Job }) {
           <Toggle checked={job.vmoAt != null} onChange={(on) => updateJob(job.id, { vmoAt: on ? Date.now() : undefined })}>
             VMO submitted
           </Toggle>
-          <p className="hint">{job.vmoAt != null ? 'In by 12pm Thursday, it is paid the Tuesday after.' : 'Without the VMO, it is paid a week later.'}</p>
+          <p className="hint">{job.vmoAt != null ? 'In by Thursday, it is paid the Tuesday after.' : 'Without the VMO, it is paid a week later.'}</p>
         </>
       ) : (
         !job.carryover && (
@@ -283,7 +287,7 @@ export function BackupBox() {
   );
 }
 
-/** Moves between pay weeks: noon Thursday to noon Thursday, paid the Tuesday after. */
+/** Moves between pay weeks: Friday to Thursday, paid the Tuesday after. */
 function useWeek() {
   const date = useStore((s) => s.driver.date);
   return useState(() => payCutoff(date === todayLondon() ? Date.now() : londonToEpoch(date, '18:00')));
@@ -291,6 +295,7 @@ function useWeek() {
 
 function WeekNav({ week, setWeek, onMove }: { week: string; setWeek: (w: string) => void; onMove?: () => void }) {
   const thisWeek = payCutoff(Date.now());
+  const fullDay = PAY_WEEK.cutoffTime === '23:59';
   const noon = PAY_WEEK.cutoffTime === '12:00' ? '12pm' : PAY_WEEK.cutoffTime;
   return (
     <div className="band-nav">
@@ -300,7 +305,7 @@ function WeekNav({ week, setWeek, onMove }: { week: string; setWeek: (w: string)
       <span>
         {week === thisWeek ? 'This pay week' : `Paid ${fmtDate(payday(week))}`}
         <small>
-          Jobs closed {fmtDate(addDays(week, -7))} {noon} to {fmtDate(week)} {noon}
+          {fullDay ? `Jobs ${fmtDate(addDays(week, -6))} to ${fmtDate(week)}` : `Jobs closed ${fmtDate(addDays(week, -7))} ${noon} to ${fmtDate(week)} ${noon}`}
           {week === thisWeek ? `, paid ${fmtDate(payday(week))}` : ''}
         </small>
       </span>
@@ -448,6 +453,7 @@ export function Pay() {
 
   const inWeek = driver.jobs.filter((j) => payWeekOf(j) === week);
   const t = totals(inWeek, rates, driver.jobs);
+  const st = weekStatement(inWeek, rates, driver.jobs);
   const all = totals(driver.jobs, rates, driver.jobs);
   const days = [...new Set(inWeek.map((j) => j.date as string))].sort();
   // Aborted jobs closed in this week but paid a week later, because their VMO is not in.
@@ -461,13 +467,20 @@ export function Pay() {
         <div className="band-main">
           <div>
             <small>Earned</small>
-            <b className="num">{money(t.earned)}</b>
+            <b className="num">{money(st.net)}</b>
           </div>
           <div>
             <small>Still to do</small>
-            <b className="num dim">{money(t.toCome)}</b>
+            <b className="num dim">{money(st.toCome)}</b>
           </div>
         </div>
+        {(st.tolls > 0 || st.deductions > 0) && (
+          <p className="band-sub num">
+            Jobs {money(st.jobsEarned)}
+            {st.tolls > 0 ? ` + tolls ${money(st.tolls)}` : ''}
+            {st.deductions > 0 ? ` − fees ${money(st.deductions)}` : ''}
+          </p>
+        )}
         <p className="num">{t.jobs === 0 ? 'No jobs in this pay week' : `${t.done} done · ${t.failed} aborted · ${t.todo} to do · ${Math.round(t.miles)} miles done`}</p>
       </div>
 
@@ -509,7 +522,8 @@ export function Pay() {
 
       <div className="rates-line">
         <p className="num">
-          {money(rates.perMove)} a move · {Math.round(rates.perMileAfter * 1000) / 10}p a mile over {rates.includedMiles} · {money(rates.inspection)} inspection · aborted: move + bonus
+          {money(rates.perMove)} a move · {Math.round(rates.perMileAfter * 1000) / 10}p a mile over {rates.includedMiles} · {money(rates.inspection)} inspection
+          {weeklyDeductions(rates) > 0 ? ` · ${money(weeklyDeductions(rates))}/wk fees` : ''} · aborted: move + bonus
         </p>
         <button type="button" className="chip-btn" onClick={() => setRatesOpen(true)}>
           Change rates

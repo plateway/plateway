@@ -297,7 +297,9 @@ test('plate driver sees what each job pays, keeps a history, and marks jobs done
   await expect(band).toContainText('1 done · 1 aborted · 0 to do · 74 miles done');
   await shot(page, '52-history-week');
   await tab(page, 'Pay');
-  await expect(band.locator('.band-main')).toContainText('£67.80');
+  // £67.80 jobs minus £11.50 weekly fees (£5 admin + £6.50 insurance) = £56.30.
+  await expect(band.locator('.band-main')).toContainText('£56.30');
+  await expect(band.locator('.band-sub')).toContainText('Jobs £67.80 − fees £11.50');
   await expect(page.locator('.pay-days')).toContainText('£67.80');
 
   // Rates can be changed, and put back.
@@ -310,16 +312,16 @@ test('plate driver sees what each job pays, keeps a history, and marks jobs done
   await shot(page, '53-rates');
   await dialog.getByRole('button', { name: 'Save rates' }).click();
   // Both jobs are settled, so a new rate does not rewrite what they paid.
-  await expect(band.locator('.band-main')).toContainText('£67.80');
+  await expect(band.locator('.band-main')).toContainText('£56.30');
   await page.getByRole('button', { name: 'Change rates' }).click();
   await dialog.getByRole('button', { name: 'Back to standard' }).click();
   await dialog.getByRole('button', { name: 'Save rates' }).click();
-  await expect(band.locator('.band-main')).toContainText('£67.80');
+  await expect(band.locator('.band-main')).toContainText('£56.30');
 
   // It is all still there after closing and reopening the app.
   await page.reload();
   await tab(page, 'Pay');
-  await expect(band.locator('.band-main')).toContainText('£67.80');
+  await expect(band.locator('.band-main')).toContainText('£56.30');
   await tab(page, 'History');
   await page.getByRole('button', { name: 'Earlier pay week' }).click();
   await expect(page.getByText('Nothing closed in this pay week.')).toBeVisible();
@@ -383,9 +385,10 @@ test('a carryover is paid when delivered, and is offered for delivery on a later
   await expect(wentHome).toContainText(`${when} · #12000009`);
   await expect(page.locator('.band p')).toContainText('1 done · 0 aborted · 0 to do');
   await shot(page, '80-carryover-one-job');
-  await expect(page.locator('.band-nav')).toContainText(/Jobs closed \w{3} \d+ \w{3} 12pm to Thu \d+ \w{3} 12pm/);
+  await expect(page.locator('.band-nav')).toContainText(/Jobs Fri \d+ \w{3} to Thu \d+ \w{3}/);
   await tab(page, 'Pay');
-  await expect(page.locator('.band-main')).toContainText('£20.00');
+  // £20.00 job minus £11.50 weekly fees = £8.50.
+  await expect(page.locator('.band-main')).toContainText('£8.50');
   await shot(page, '56-pay-week');
   // Put it back to do for the rest of the test.
   await tab(page, 'History');
@@ -443,7 +446,7 @@ test('removing a job can be undone, and history can be backed up and restored', 
   await aborted.getByRole('button', { name: 'Use the job number, #12000001' }).click();
   await expect(abortNo).toHaveValue('12000001');
   await aborted.getByText('VMO submitted').click();
-  await expect(aborted.getByText('In by 12pm Thursday, it is paid the Tuesday after.')).toBeVisible();
+  await expect(aborted.getByText('In by Thursday, it is paid the Tuesday after.')).toBeVisible();
   await fitsScreen(page, 'aborted dialog');
   await shot(page, '12b-aborted-dialog');
   await aborted.getByRole('button', { name: 'Save as aborted' }).click();
@@ -1199,7 +1202,7 @@ test('the map turns with a twist or right-drag, and a compass puts north back up
   await expect(north).toHaveCount(0);
 });
 
-test('a job ticked done after 12pm Thursday joins the next pay week, and its time can be put right', async ({ page }) => {
+test('a job ticked done on Thursday counts in that pay week, and its time can be put right', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-03T15:20:00Z'));
   await open(page);
   await page.getByLabel('Start from').fill('TS1 1EG');
@@ -1209,12 +1212,10 @@ test('a job ticked done after 12pm Thursday joins the next pay week, and its tim
   await row.getByRole('button').first().click();
   await row.getByRole('group', { name: 'What happened' }).getByRole('button', { name: 'Done' }).click();
   await expect(row).toContainText('Done 15:20');
-  await expect(row.getByText('Paid Tue 15 Dec. After 12:00 on the cut-off Thursday, so it joins the next week.')).toBeVisible();
+  await expect(row.getByText('Paid Tue 8 Dec.')).toBeVisible();
   await shot(page, '53-history-done-time');
-  // Really done in the morning: put the time right and it moves to the earlier week.
+  // Really done earlier: put the time right.
   await row.getByLabel('Marked done at').fill('11:40');
-  await expect(page.getByText('Moved to the week paid Tue 8 Dec')).toBeVisible();
-  await page.getByRole('button', { name: 'Earlier pay week' }).click();
   await expect(row).toContainText('Done 11:40');
   // A failed job completed this time: a bonus typed under Other pay moves to its own line, and the dot turns orange.
   if (!(await row.getByLabel('Other pay (£)').isVisible())) await row.getByRole('button').first().click();

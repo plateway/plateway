@@ -4,7 +4,7 @@ import { Icon, Segmented, StartField, Toggle } from '../components/bits';
 import type { Places } from '../hooks';
 import { normPostcode } from '../lib/postcodes';
 import { openAbout } from '../components/About';
-import { money, PAY_WEEK } from '../lib/pay';
+import { money, PAY_WEEK, weeklyDeductions } from '../lib/pay';
 import { useStore, type ActionLayout, type CardButtons } from '../store';
 import { BackupBox, RatesDialog } from './History';
 import { ROLE_NAME } from './RoleChooser';
@@ -100,6 +100,7 @@ export function Settings({ places }: { places: Places }) {
                 Rates
                 <small className="num">
                   {money(rates.perMove)} a move · {Math.round(rates.perMileAfter * 1000) / 10}p a mile over {rates.includedMiles} · {money(rates.inspection)} inspection
+                  {weeklyDeductions(rates) > 0 ? ` · ${money(weeklyDeductions(rates))}/wk fees` : ''}
                 </small>
               </span>
               <Icon name="chev" size={16} />
@@ -108,7 +109,7 @@ export function Settings({ places }: { places: Places }) {
               <span>
                 Pay week
                 <small>
-                  Jobs closed by {PAY_WEEK.cutoffTime === '12:00' ? '12pm' : PAY_WEEK.cutoffTime} {day[PAY_WEEK.cutoffDay]} are paid the {day[(PAY_WEEK.cutoffDay + PAY_WEEK.paidDaysAfter) % 7]} after. An aborted job without its VMO is paid a week later.
+                  Jobs closed {day[(PAY_WEEK.cutoffDay + 1) % 7]} to {day[PAY_WEEK.cutoffDay]} are paid the {day[(PAY_WEEK.cutoffDay + PAY_WEEK.paidDaysAfter) % 7]} after. An aborted job without its VMO is paid a week later.
                 </small>
               </span>
             </div>

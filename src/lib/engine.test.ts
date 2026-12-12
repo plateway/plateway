@@ -6,7 +6,7 @@ import { navLink } from './links';
 import { stopAt } from './spots';
 import { tollsOnRoute, tollToAdd, tollTotal } from './tolls';
 import { readBackup } from './backup';
-import { abortNote, carriedOverFrom, carryoverSync, closedAt, deliveryOf, DEFAULT_RATES, money, payCutoff, payday, payFor, payWeekOf, totals, weekStart } from './pay';
+import { abortNote, carriedOverFrom, carryoverSync, closedAt, deliveryOf, DEFAULT_RATES, money, payCutoff, payday, payFor, payWeekOf, totals, weekStart, weekStatement } from './pay';
 import { isSketch } from '../mapData';
 import { allPostcodeOptions, chooseStops, pageFromText, parseJobSheets, postcodeOptions, type SheetPage } from './parseJobs';
 import { pageFromBoxes } from './ocrPage';
@@ -664,23 +664,40 @@ describe('expense requests', () => {
 
 describe('pay weeks', () => {
   const at = (date: string, time: string) => londonToEpoch(date, time);
-  it('closes at noon on Thursday and pays the Tuesday after', () => {
-    // 3 Dec 2026 is a Thursday.
+  it('runs Friday to Thursday (end of Thursday) and pays the Tuesday after', () => {
+    // 3 Dec 2026 is a Thursday; 4 Dec is Friday.
     expect(payCutoff(at('2026-12-03', '11:59'))).toBe('2026-12-03');
-    expect(payCutoff(at('2026-12-03', '12:00'))).toBe('2026-12-03');
-    expect(payCutoff(at('2026-12-03', '12:01'))).toBe('2026-12-10');
+    expect(payCutoff(at('2026-12-03', '23:59'))).toBe('2026-12-03');
     expect(payCutoff(at('2026-11-30', '09:00'))).toBe('2026-12-03');
-    expect(payCutoff(at('2026-12-04', '09:00'))).toBe('2026-12-10');
+    expect(payCutoff(at('2026-12-04', '00:00'))).toBe('2026-12-10');
+    expect(payCutoff(at('2026-12-10', '16:30'))).toBe('2026-12-10');
     expect(payday('2026-12-03')).toBe('2026-12-08');
+    expect(payday('2026-12-10')).toBe('2026-12-15');
   });
 
   it('counts a job as closed when it was marked, never before its own day', () => {
     const base: Job = { id: 'a', ref: '', collect: '', deliver: '', carryover: false, date: '2026-12-03' };
     expect(payCutoff(closedAt({ ...base, status: 'done', settledAt: at('2026-12-03', '10:00') }))).toBe('2026-12-03');
-    expect(payCutoff(closedAt({ ...base, status: 'done', settledAt: at('2026-12-03', '15:00') }))).toBe('2026-12-10');
+    expect(payCutoff(closedAt({ ...base, status: 'done', settledAt: at('2026-12-04', '10:00') }))).toBe('2026-12-10');
     // Not marked yet, or marked the day before: counted from the evening of the job's day.
-    expect(payCutoff(closedAt(base))).toBe('2026-12-10');
-    expect(payCutoff(closedAt({ ...base, status: 'done', settledAt: at('2026-12-02', '10:00') }))).toBe('2026-12-10');
+    expect(payCutoff(closedAt(base))).toBe('2026-12-03');
+    expect(payCutoff(closedAt({ ...base, status: 'done', settledAt: at('2026-12-02', '10:00') }))).toBe('2026-12-03');
+  });
+
+  it('rounds mileage to whole miles and matches weekly statement with tolls and fees', () => {
+    const longJob: Job = { id: 'm', ref: '1', collect: 'A', deliver: 'B', carryover: false, status: 'done', roadMiles: 88.7, tolls: [{ key: 'tyne', name: 'Tyne Tunnel', amount: 2.34 }] };
+    // 88.7 rounds to 89 miles -> 29 mi over 60 -> £20 + £5.80 = £25.80.
+    expect(payFor(longJob, DEFAULT_RATES).total).toBe(25.8);
+    // Statement adds tolls (+£2.34) and subtracts weekly admin (£5) + insurance (£6.50) = £11.50.
+    expect(weekStatement([longJob], DEFAULT_RATES)).toEqual({
+      jobsEarned: 25.8,
+      tolls: 2.34,
+      deductions: 11.5,
+      net: 16.64,
+      toCome: 0,
+    });
+    // Empty week has no deductions.
+    expect(weekStatement([], DEFAULT_RATES).deductions).toBe(0);
   });
 
   it('pays an aborted job a week later unless its VMO is in by the cut-off', () => {

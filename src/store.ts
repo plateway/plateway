@@ -247,7 +247,7 @@ export const useStore = create<State>()(
     }),
     {
       name: STORE_KEY,
-      version: 4,
+      version: 5,
       // Before version 1 jobs had no day of their own: they belonged to whichever day was on screen.
       migrate: (stored, version) => {
         const s = stored as Partial<State>;
@@ -260,6 +260,10 @@ export const useStore = create<State>()(
         if (version < 4) {
           s.handoverMin = 25;
           s.deliverMin = 5;
+        }
+        // Version 5 adds weekly admin (£5) and insurance (£6.50) deductions to match self-bill statements.
+        if (version < 5 && s.rates) {
+          s.rates = { ...s.rates, adminFee: s.rates.adminFee ?? DEFAULT_RATES.adminFee, insuranceFee: s.rates.insuranceFee ?? DEFAULT_RATES.insuranceFee };
         }
         return s as State;
       },

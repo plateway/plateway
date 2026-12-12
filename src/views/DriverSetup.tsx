@@ -133,7 +133,7 @@ function RemoveJobDialog({ job, name, onClose }: { job: Job | null; name: string
           <Toggle checked={vmo} onChange={setVmo}>
             VMO submitted
           </Toggle>
-          <p className="hint">{vmo ? 'In by 12pm Thursday, it is paid the Tuesday after.' : 'Without the VMO, it is paid a week later.'}</p>
+          <p className="hint">{vmo ? 'In by Thursday, it is paid the Tuesday after.' : 'Without the VMO, it is paid a week later.'}</p>
           <div className="dialog-actions">
             <button type="button" className="btn ghost" onClick={() => setStep('ask')}>
               Back
